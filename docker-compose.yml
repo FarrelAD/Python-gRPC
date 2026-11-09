@@ -7,6 +7,8 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
+      args:
+        PYTHON_VERSION: ${PYTHON_VERSION:-3.13}
     command: collector --host 0.0.0.0 --port 50051 --mqtt-host broker.internal --mqtt-port 1883
     ports:
       - "50051:50051"
@@ -32,6 +34,8 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
+      args:
+        PYTHON_VERSION: ${PYTHON_VERSION:-3.13}
     command: gateway --host 0.0.0.0 --port 8000 --grpc-target collector.internal:50051
     ports:
       - "8000:8000"
@@ -66,6 +70,8 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
+      args:
+        PYTHON_VERSION: ${PYTHON_VERSION:-3.13}
     command: sensor-node --broker-host broker.internal --broker-port 1883 --device-id ESP32-PZEM-01 --count 5
     depends_on:
       - mqtt-broker

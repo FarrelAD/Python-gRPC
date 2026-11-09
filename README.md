@@ -104,7 +104,7 @@ docker-compose.yml             # multi-network orchestration with Mosquitto MQTT
 
 ## Requirements
 
-- Python >= 3.13
+- Python >= 3.13 (fully tested and verified on **Python 3.13** and **Python 3.14**; ready for 3.15+)
 - [Poetry](https://python-poetry.org/) (project is Poetry-managed)
 - Docker & Docker Compose (optional, for containerized run)
 
@@ -161,6 +161,38 @@ Tests run 18 automated integration and unit tests covering:
 - FastAPI REST-to-gRPC unary and batch forwarding ([`tests/test_gateway.py`](tests/test_gateway.py))
 - Simulated ESP32 MQTT pub/sub ingestion into gRPC Collector ([`tests/test_mqtt_pipeline.py`](tests/test_mqtt_pipeline.py))
 
+## Multi-Version Python Testing & Upgrades
+
+The project is built to ensure seamless compatibility with modern and upcoming Python versions (**Python 3.13**, **Python 3.14**, and future **Python 3.15+**).
+
+### 1. Automated Multi-Version Testing with Tox
+We use [Tox](https://tox.wiki/) to run isolated test suites against multiple Python runtimes:
+```bash
+# Run tests against all configured environments (py313 and py314)
+poetry run tox
+
+# Run tests against a specific Python version
+poetry run tox -e py313
+poetry run tox -e py314
+
+# Run linting or type checking via Tox
+poetry run tox -e lint
+poetry run tox -e typecheck
+```
+
+### 2. Multi-Version Docker Builds
+The container runtime defaults to Python 3.13, but supports building images for newer versions via build arguments:
+```bash
+# Default build (Python 3.13)
+docker build -t python-grpc:3.13 .
+
+# Build with Python 3.14
+docker build --build-arg PYTHON_VERSION=3.14 -t python-grpc:3.14 .
+
+# Or using Docker Compose:
+PYTHON_VERSION=3.14 docker compose build
+```
+
 ## Code Formatting & Linting
 
 Ruff is used for ultra-fast linting and code formatting:
@@ -191,10 +223,8 @@ The repository includes preconfigured GitHub Actions workflows in `.github/workf
 
 1. **Continuous Integration (`.github/workflows/ci.yml`)**:
    - Triggers on PRs and pushes to `main`.
-   - Runs Python 3.13 with Poetry dependency caching.
-   - Verifies Protobuf stub freshness (fails if generated code drifted from `pzem_004t.proto`).
-   - Runs strict Pyrefly type checking.
-   - Executes all 14 integration and unit tests.
+   - Runs linting (`ruff`), strict type checking (`pyrefly`), and Protobuf stub freshness checks on baseline Python 3.13.
+   - Executes automated test suite across a multi-version Python matrix (**Python 3.13**, **Python 3.14**, and experimental **Python 3.15-dev**).
 
 2. **Manual Deployment to Target Server (`.github/workflows/deploy.yml`)**:
    - Strictly developer-triggered via GitHub Actions **"Run workflow"** (`workflow_dispatch`).
