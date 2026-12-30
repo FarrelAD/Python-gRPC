@@ -62,6 +62,9 @@ async def test_embedded_mqtt_collector_to_grpc_streaming(
             self.on_message = None
             self._is_connected = False
 
+        def reconnect_delay_set(self, min_delay: int = 1, max_delay: int = 120) -> None:
+            return None
+
         def connect(self, host: str, port: int, keepalive: int = 60) -> int:
             self._is_connected = True
             if self.on_connect:
@@ -103,6 +106,11 @@ async def test_embedded_mqtt_collector_to_grpc_streaming(
             broker_port=1883,
         )
         mqtt_consumer.start()
+        for _ in range(50):
+            if mqtt_consumer.is_connected:
+                break
+            await asyncio.sleep(0.01)
+        assert mqtt_consumer.is_connected is True
 
         # 2. Open gRPC live subscriber stream (simulating REST Gateway / dashboard)
         received_over_grpc: list[pzem_004t_pb2.ReadingReport] = []
@@ -143,3 +151,76 @@ async def test_embedded_mqtt_collector_to_grpc_streaming(
     assert received_over_grpc[0].device_id == "ESP32-EMBEDDED-01"
     assert received_over_grpc[0].voltage > 0.0
     assert received_over_grpc[1].voltage > 0.0
+
+
+async def test_mqtt_consumer_retries_until_connected() -> None:
+    """Verify CollectorMQTTConsumer retries background connection on transient failure."""
+    servicer = DeviceTelemetryServicer()
+    attempts = 0
+
+    class FlakyMockClient:
+        on_connect: Callable[..., None] | None = None
+        on_disconnect: Callable[..., None] | None = None
+        on_message: Callable[..., None] | None = None
+
+        def __init__(self, callback_api_version: mqtt.CallbackAPIVersion) -> None:
+            self.callback_api_version = callback_api_version
+
+        def reconnect_delay_set(self, min_delay: int = 1, max_delay: int = 120) -> None:
+            return None
+
+        def connect(self, host: str, port: int, keepalive: int = 60) -> int:
+            nonlocal attempts
+            attempts += 1
+            if attempts == 1:
+                raise ConnectionRefusedError("broker starting")
+            if self.on_connect:
+                flags = mqtt.ConnectFlags(session_present=False)
+                rc = mqtt.ReasonCode(mqtt.PacketTypes.CONNACK, "Success")
+                self.on_connect(self, None, flags, rc, None)
+            return 0
+
+        def loop_start(self) -> int:
+            return 0
+
+        def loop_stop(self) -> int:
+            return 0
+
+        def disconnect(self) -> int:
+            return 0
+
+        def subscribe(self, topic: str) -> tuple[int, int]:
+            return 0, 1
+
+    with patch("paho.mqtt.client.Client", side_effect=FlakyMockClient):
+        consumer = CollectorMQTTConsumer(
+            servicer=servicer,
+            broker_host="flaky-broker",
+            retry_interval_s=0.05,
+        )
+        consumer.start()
+        for _ in range(50):
+            if consumer.is_connected:
+                break
+            await asyncio.sleep(0.02)
+        assert attempts >= 2
+        assert consumer.is_connected is True
+        consumer.stop()
+
+
+def test_mqtt_consumer_rejects_invalid_payload() -> None:
+    """Verify malformed JSON and out-of-range Pydantic payloads are rejected safely."""
+    servicer = DeviceTelemetryServicer()
+    consumer = CollectorMQTTConsumer(servicer=servicer, broker_host="localhost")
+    client = consumer._create_client()
+    assert client.on_message is not None
+
+    bad_json = mqtt.MQTTMessage(topic=b"devices/d1/telemetry")
+    bad_json.payload = b"{not-json"
+    client.on_message(client, None, bad_json)
+
+    out_of_range = mqtt.MQTTMessage(topic=b"devices/d1/telemetry")
+    out_of_range.payload = b'{"device_id": "d1", "voltage": 9999.0}'
+    client.on_message(client, None, out_of_range)
+
+    assert len(servicer.readings) == 0

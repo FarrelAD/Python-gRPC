@@ -30,7 +30,7 @@ RUN --mount=type=bind,source=pyproject.toml,target=pyproject.toml \
 
 COPY scripts/gen_proto.py /build/scripts/gen_proto.py
 COPY src /build/src
-RUN poetry run python scripts/gen_proto.py
+RUN /build/.venv/bin/python scripts/gen_proto.py
 
 # =============================================================
 # Stage 2: Final Lean Production Runtime Stage

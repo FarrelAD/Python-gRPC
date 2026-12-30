@@ -96,6 +96,13 @@ async def serve(
             topic=mqtt_topic,
             on_status_change=_on_mqtt_status,
             loop=asyncio.get_running_loop(),
+            username=os.getenv("MQTT_USERNAME"),
+            password=os.getenv("MQTT_PASSWORD"),
+            tls_enabled=os.getenv("MQTT_TLS_ENABLED", "").lower()
+            in {"1", "true", "yes"},
+            ca_cert_path=os.getenv("MQTT_CA_CERT_PATH"),
+            tls_insecure=os.getenv("MQTT_TLS_INSECURE", "").lower()
+            in {"1", "true", "yes"},
         )
         mqtt_consumer.start()
 
