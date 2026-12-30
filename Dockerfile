@@ -28,6 +28,10 @@ RUN --mount=type=bind,source=pyproject.toml,target=pyproject.toml \
     poetry config virtualenvs.in-project true \
     && poetry install --only main --no-interaction --no-ansi --no-root
 
+COPY scripts/gen_proto.py /build/scripts/gen_proto.py
+COPY src /build/src
+RUN poetry run python scripts/gen_proto.py
+
 # =============================================================
 # Stage 2: Final Lean Production Runtime Stage
 # =============================================================
@@ -39,10 +43,10 @@ WORKDIR /app
 RUN groupadd --system --gid 1001 appgroup \
     && useradd --system --uid 1001 --gid appgroup --home-dir /app --shell /sbin/nologin appuser
 
-# Copy virtual environment, source, and entrypoint with --link and numeric --chown
+# Copy virtual environment, generated source, and entrypoint with --link and numeric --chown
 # to avoid duplicating layers for ownership/permission changes
 COPY --from=builder --link --chown=1001:1001 /build/.venv /app/.venv
-COPY --link --chown=1001:1001 src /app/src
+COPY --from=builder --link --chown=1001:1001 /build/src /app/src
 COPY --link --chown=1001:1001 --chmod=755 entrypoint.sh /app/entrypoint.sh
 
 # Set environment variables
