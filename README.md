@@ -112,7 +112,7 @@ docker-compose.yml             # (or compose.yaml) multi-network orchestration w
 
 ```bash
 cp .env.example .env
-poetry install
+poetry install --all-extras
 poetry run python scripts/gen_proto.py
 ```
 
@@ -146,7 +146,8 @@ poetry run python -m python_grpc.apps.mqtt_sensor_node --broker-host localhost -
 ### Option B: Running with Docker Compose
 Spin up the entire microservice topology (Mosquitto MQTT broker, Collector with embedded MQTT, and REST Gateway):
 ```bash
-docker compose up --build
+# Include dev profile to also run the simulated mqtt-sensor-node
+docker compose --profile dev up --build
 ```
 
 ## Running Tests

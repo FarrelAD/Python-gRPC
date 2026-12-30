@@ -1,7 +1,8 @@
 # syntax=docker/dockerfile:1
 
-# Global build argument: pinned to Python 3.14
+# Global build arguments
 ARG PYTHON_VERSION=3.14
+ARG SERVICE_EXTRAS="collector gateway sensor"
 
 # =============================================================
 # Stage 1: Build & Dependency Resolution Stage
@@ -21,16 +22,22 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
 RUN --mount=type=cache,target=/root/.cache/pip \
     pip install poetry
 
-# Bind-mount dependency manifests and install into /build/.venv
+# Bind-mount dependency manifests and install only the requested service extras
+ARG SERVICE_EXTRAS
 RUN --mount=type=bind,source=pyproject.toml,target=pyproject.toml \
     --mount=type=bind,source=poetry.lock,target=poetry.lock \
     --mount=type=cache,target=/root/.cache/pypoetry \
     poetry config virtualenvs.in-project true \
-    && poetry install --only main --no-interaction --no-ansi --no-root
+    && poetry install --only main --extras "${SERVICE_EXTRAS}" --no-interaction --no-ansi --no-root
+
+# Generate protobuf stubs in an isolated venv so grpcio-tools stays out of runtime .venv
+RUN --mount=type=cache,target=/root/.cache/pip \
+    python -m venv /tmp/proto-venv \
+    && /tmp/proto-venv/bin/pip install grpcio-tools
 
 COPY scripts/gen_proto.py /build/scripts/gen_proto.py
 COPY src /build/src
-RUN /build/.venv/bin/python scripts/gen_proto.py
+RUN /tmp/proto-venv/bin/python scripts/gen_proto.py
 
 # =============================================================
 # Stage 2: Final Lean Production Runtime Stage

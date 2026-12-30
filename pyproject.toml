@@ -8,16 +8,29 @@ authors = [
 readme = "README.md"
 requires-python = ">=3.14,<3.15"
 dependencies = [
-    "fastapi (>=0.141.1,<0.142.0)",
+    "pydantic (>=2.10.0,<3.0.0)",
+    "pydantic-settings (>=2.0,<3.0)",
+]
+
+[project.optional-dependencies]
+collector = [
     "grpcio (>=1.86.1,<2.0.0)",
-    "grpcio-tools (>=1.86.1,<2.0.0)",
     "protobuf (>=7.37.1,<8.0.0)",
-    "uvicorn (>=0.52.4,<0.53.0)",
     "grpcio-health-checking (>=1.86.1,<2.0.0)",
     "paho-mqtt (>=2.2.0,<3.0.0)",
     "sqlalchemy[asyncio] (>=2.0,<3.0)",
     "psycopg[binary] (>=3.2,<4.0)",
-    "pydantic-settings (>=2.0,<3.0)",
+]
+gateway = [
+    "fastapi (>=0.141.1,<0.142.0)",
+    "uvicorn (>=0.52.4,<0.53.0)",
+    "grpcio (>=1.86.1,<2.0.0)",
+    "protobuf (>=7.37.1,<8.0.0)",
+    "grpcio-health-checking (>=1.86.1,<2.0.0)",
+]
+sensor = [
+    "paho-mqtt (>=2.2.0,<3.0.0)",
+    "protobuf (>=7.37.1,<8.0.0)",
 ]
 
 [tool.poetry]
@@ -54,6 +67,7 @@ dev = [
     "types-grpcio-health-checking (>=1.86.0.20261217,<2.0.0.0)",
     "tox (>=4.24.1,<5.0.0)",
     "testcontainers (>=4.16.0,<5.0.0)",
+    "grpcio-tools (>=1.86.1,<2.0.0)",
 ]
 
 [tool.ruff]

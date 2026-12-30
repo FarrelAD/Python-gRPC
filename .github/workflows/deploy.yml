@@ -58,7 +58,7 @@ jobs:
 
       - name: Install dependencies
         if: steps.cached-poetry-dependencies.outputs.cache-hit != 'true'
-        run: poetry install --no-interaction --all-groups
+        run: poetry install --no-interaction --all-groups --all-extras
 
       - name: Generate Protobuf stubs
         run: poetry run python scripts/gen_proto.py

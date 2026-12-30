@@ -3,12 +3,13 @@ services:
   # Cloud Server Tier (Central Telemetry Collector & Health Check)
   # -------------------------------------------------------------
   collector-service:
-    image: ${IMAGE_NAME:-python-grpc}:${IMAGE_TAG:-latest}
+    image: ${IMAGE_NAME:-python-grpc}-collector:${IMAGE_TAG:-latest}
     build:
       context: .
       dockerfile: Dockerfile
       args:
         PYTHON_VERSION: ${PYTHON_VERSION:-3.14}
+        SERVICE_EXTRAS: collector
     command: collector --host 0.0.0.0 --port 50051 --mqtt-host broker.internal --mqtt-port 1883
     ports:
       - "50051:50051"
@@ -48,12 +49,13 @@ services:
   # External Consumer Tier (Simulates REST Consumer on Host 3)
   # -------------------------------------------------------------
   rest-gateway:
-    image: ${IMAGE_NAME:-python-grpc}:${IMAGE_TAG:-latest}
+    image: ${IMAGE_NAME:-python-grpc}-gateway:${IMAGE_TAG:-latest}
     build:
       context: .
       dockerfile: Dockerfile
       args:
         PYTHON_VERSION: ${PYTHON_VERSION:-3.14}
+        SERVICE_EXTRAS: gateway
     command: gateway --host 0.0.0.0 --port 8000 --grpc-target collector.internal:50051
     ports:
       - "8000:8000"
@@ -118,15 +120,19 @@ services:
   # IoT Microcontroller Sensor Node (Simulates ESP32 + PZEM-004T)
   # -------------------------------------------------------------
   mqtt-sensor-node:
-    image: ${IMAGE_NAME:-python-grpc}:${IMAGE_TAG:-latest}
+    image: ${IMAGE_NAME:-python-grpc}-sensor:${IMAGE_TAG:-latest}
+    profiles: ["dev", "staging"]
     build:
       context: .
       dockerfile: Dockerfile
       args:
         PYTHON_VERSION: ${PYTHON_VERSION:-3.14}
+        SERVICE_EXTRAS: sensor
     command: sensor-node --broker-host broker.internal --broker-port 1883 --device-id ESP32-PZEM-01 --count 5
     depends_on:
       mqtt-broker:
+        condition: service_healthy
+      collector-service:
         condition: service_healthy
     environment:
       - LOG_LEVEL=${LOG_LEVEL:-INFO}

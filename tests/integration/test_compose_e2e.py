@@ -33,8 +33,9 @@ def _wait_for_http_ready(base_url: str, timeout_s: float = 60.0) -> httpx.Respon
     ) from last_error
 
 
-def test_compose_stack_end_to_end() -> None:
-    """Boot compose.yaml and verify health, REST-to-gRPC, Postgres 18, MQTT, and SSE."""
+def test_compose_stack_end_to_end(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Boot compose.yaml (dev profile) and verify health, REST-to-gRPC, Postgres 18, MQTT, and SSE."""
+    monkeypatch.setenv("COMPOSE_PROFILES", "dev")
     with DockerCompose(
         ".",
         compose_file_name="compose.yaml",
