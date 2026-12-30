@@ -10,6 +10,7 @@ import grpc
 import pytest
 from grpc_health.v1 import health, health_pb2, health_pb2_grpc
 
+from python_grpc.apps.collector.mqtt_consumer import CollectorMQTTConsumer
 from python_grpc.apps.collector.servicer import DeviceTelemetryServicer
 from python_grpc.core.common.interceptors import (
     RequestIdClientInterceptor,
@@ -98,3 +99,18 @@ async def test_unary_call_with_client_and_server_interceptors(
     ack = await stub.ReportReading(device.read())
     assert ack.success is True
     assert len(servicer.readings) == 1
+
+
+def test_mqtt_consumer_status_tracking() -> None:
+    transitions: list[bool] = []
+    consumer = CollectorMQTTConsumer(
+        servicer=DeviceTelemetryServicer(),
+        broker_host="localhost",
+        on_status_change=transitions.append,
+    )
+    assert consumer.is_connected is False
+    consumer._set_connected(True)
+    assert consumer.is_connected is True
+    consumer._set_connected(False)
+    assert consumer.is_connected is False
+    assert transitions == [True, False]

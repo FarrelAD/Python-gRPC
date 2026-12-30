@@ -59,11 +59,22 @@ async def serve(
     # 4. Start embedded MQTT consumer if host is configured
     mqtt_consumer: CollectorMQTTConsumer | None = None
     if mqtt_host:
+        health_servicer.set("mqtt", health_pb2.HealthCheckResponse.NOT_SERVING)
+
+        def _on_mqtt_status(connected: bool) -> None:
+            status = (
+                health_pb2.HealthCheckResponse.SERVING
+                if connected
+                else health_pb2.HealthCheckResponse.NOT_SERVING
+            )
+            health_servicer.set("mqtt", status)
+
         mqtt_consumer = CollectorMQTTConsumer(
             servicer=servicer,
             broker_host=mqtt_host,
             broker_port=mqtt_port,
             topic=mqtt_topic,
+            on_status_change=_on_mqtt_status,
         )
         mqtt_consumer.start()
 
@@ -75,6 +86,8 @@ async def serve(
         logger.info("Shutdown signal received, initiating graceful termination...")
         health_servicer.set("", health_pb2.HealthCheckResponse.NOT_SERVING)
         health_servicer.set(service_name, health_pb2.HealthCheckResponse.NOT_SERVING)
+        if mqtt_host:
+            health_servicer.set("mqtt", health_pb2.HealthCheckResponse.NOT_SERVING)
         stop_event.set()
 
     # On Windows, add_signal_handler is limited, so we handle OS signals if supported

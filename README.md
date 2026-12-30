@@ -227,7 +227,7 @@ The repository includes preconfigured GitHub Actions workflows in `.github/workf
      - `deploy_tag`: Optional specific image tag or commit SHA.
    - **Job 1 (verify-tests)**: Runs strict type checks and the 14 automated tests (conditional).
    - **Job 2 (build-and-push)**: Builds multi-architecture images (`linux/amd64`, `linux/arm64`) and pushes to **GHCR** (`ghcr.io/farrelad/python-grpc`).
-   - **Job 3 (deploy-remote)**: Connects via SSH to the remote host, pulls pre-built images with `IMAGE_NAME=ghcr.io/farrelad/python-grpc docker compose pull`, performs a zero-downtime container recreation with `docker compose up -d`, and verifies service health with a live HTTP `/health` probe.
+   - **Job 3 (deploy-remote)**: Connects via SSH to the remote host, pulls pre-built images with `IMAGE_NAME=ghcr.io/farrelad/python-grpc docker compose pull`, performs a zero-downtime container recreation with `docker compose up -d`, and verifies service health with a live HTTP `/health/ready` probe.
 
 ### Target Server GitHub Secrets
 To deploy to a remote server, configure these in **Settings -> Secrets and variables -> Actions**:

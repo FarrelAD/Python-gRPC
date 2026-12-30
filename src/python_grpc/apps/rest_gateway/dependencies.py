@@ -7,6 +7,7 @@ from typing import Annotated
 
 import grpc
 from fastapi import Depends
+from grpc_health.v1 import health_pb2_grpc
 
 from python_grpc.apps.rest_gateway.config import GRPC_TARGET
 from python_grpc.core.common.config import DEFAULT_GRPC_CHANNEL_OPTIONS
@@ -39,6 +40,14 @@ def get_telemetry_stub(
     return pzem_004t_pb2_grpc.DeviceTelemetryStub(channel)
 
 
+def get_health_stub(
+    channel: GrpcChannelDep,
+) -> health_pb2_grpc.HealthStub:
+    """FastAPI dependency returning the gRPC health check client stub."""
+    return health_pb2_grpc.HealthStub(channel)
+
+
 TelemetryStubDep = Annotated[
     pzem_004t_pb2_grpc.DeviceTelemetryStub, Depends(get_telemetry_stub)
 ]
+HealthStubDep = Annotated[health_pb2_grpc.HealthStub, Depends(get_health_stub)]

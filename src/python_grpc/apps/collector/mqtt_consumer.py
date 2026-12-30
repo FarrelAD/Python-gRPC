@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import logging
+from collections.abc import Callable
 
 import paho.mqtt.client as mqtt
 
@@ -26,12 +27,20 @@ class CollectorMQTTConsumer:
         broker_host: str,
         broker_port: int = 1883,
         topic: str = "devices/+/telemetry",
+        on_status_change: Callable[[bool], None] | None = None,
     ) -> None:
         self.servicer = servicer
         self.broker_host = broker_host
         self.broker_port = broker_port
         self.topic = topic
+        self.on_status_change = on_status_change
+        self.is_connected: bool = False
         self._client: mqtt.Client | None = None
+
+    def _set_connected(self, connected: bool) -> None:
+        self.is_connected = connected
+        if self.on_status_change is not None:
+            self.on_status_change(connected)
 
     def start(self) -> None:
         """Connect to the MQTT broker and start background listening."""
@@ -54,9 +63,21 @@ class CollectorMQTTConsumer:
         ) -> None:
             if rc.is_failure:
                 logger.error("Failed to connect to MQTT broker: %s", rc)
+                self._set_connected(False)
                 return
             logger.info("Connected to MQTT broker. Subscribing to %s...", self.topic)
+            self._set_connected(True)
             client.subscribe(self.topic)
+
+        def on_disconnect(
+            client: mqtt.Client,
+            userdata: object,
+            flags: mqtt.DisconnectFlags,
+            rc: mqtt.ReasonCode,
+            properties: mqtt.Properties | None = None,
+        ) -> None:
+            logger.warning("Disconnected from MQTT broker (rc=%s).", rc)
+            self._set_connected(False)
 
         def on_message(
             client: mqtt.Client,
@@ -82,6 +103,7 @@ class CollectorMQTTConsumer:
                 logger.warning("Failed to parse MQTT message payload: %s", err)
 
         self._client.on_connect = on_connect
+        self._client.on_disconnect = on_disconnect
         self._client.on_message = on_message
 
         try:
@@ -103,4 +125,5 @@ class CollectorMQTTConsumer:
             self._client.loop_stop()
             self._client.disconnect()
             self._client = None
+            self._set_connected(False)
             logger.info("Embedded MQTT consumer stopped.")

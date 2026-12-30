@@ -32,3 +32,4 @@ class BatchSummaryResponse(BaseModel):
 class HealthResponse(BaseModel):
     status: str
     grpc_target: str
+    grpc_status: str | None = None
