@@ -150,7 +150,11 @@ docker compose up --build
 ## Running Tests
 
 ```bash
+# Fast unit & in-process tests in tests/unit/ (default)
 poetry run pytest -v --cov=python_grpc
+
+# Docker container integration tests in tests/integration/ (requires Docker daemon)
+poetry run pytest -m integration -v
 ```
 
 Tests run 18 automated integration and unit tests covering:
