@@ -1,0 +1,26 @@
+services:
+  rest-gateway:
+    ports: !override
+      - "127.0.0.1:8000:8000"
+
+  caddy:
+    image: caddy:2.9-alpine
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      - DOMAIN=${DOMAIN:-localhost}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      rest-gateway:
+        condition: service_healthy
+    networks:
+      cloud-tier:
+    restart: unless-stopped
+
+volumes:
+  caddy_data:
+  caddy_config:

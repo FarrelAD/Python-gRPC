@@ -70,15 +70,19 @@ jobs:
         run: poetry run pytest -v
 
   # -------------------------------------------------------------
-  # Job 2: Build & Push Image to GHCR
+  # Job 2: Build & Push Per-Service Images to GHCR
   # -------------------------------------------------------------
   build-and-push:
-    name: Build & Publish Container
+    name: Build & Publish (${{ matrix.service }})
     needs: [verify-tests]
     if: |
       always() &&
       (needs.verify-tests.result == 'success' || needs.verify-tests.result == 'skipped')
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        service: [collector, gateway]
     permissions:
       contents: read
       packages: write
@@ -88,7 +92,7 @@ jobs:
         uses: actions/checkout@v7
 
       - name: Validate Docker Compose Configuration
-        run: docker compose config
+        run: docker compose -f compose.yaml -f compose.prod.yaml config --quiet
 
       - name: Set up QEMU (multi-architecture support)
         uses: docker/setup-qemu-action@v4
@@ -107,7 +111,7 @@ jobs:
         id: meta
         uses: docker/metadata-action@v6
         with:
-          images: ghcr.io/${{ github.repository }}
+          images: ghcr.io/${{ github.repository }}-${{ matrix.service }}
           tags: |
             type=raw,value=${{ inputs.deploy_tag }},enable=${{ inputs.deploy_tag != '' }}
             type=sha,format=short
@@ -120,10 +124,12 @@ jobs:
           file: ./Dockerfile
           push: true
           platforms: linux/amd64,linux/arm64
+          build-args: |
+            SERVICE_EXTRAS=${{ matrix.service }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
-          cache-to: type=gha,mode=max
+          cache-to: type=gha,mode=max,scope=${{ matrix.service }}
 
   # -------------------------------------------------------------
   # Job 3: Manual Deployment to Target Remote Server
@@ -153,14 +159,14 @@ jobs:
             export IMAGE_NAME="ghcr.io/${{ github.repository }}"
             export IMAGE_TAG="${{ inputs.deploy_tag || 'latest' }}"
 
-            echo "Pulling updated microservice containers (${IMAGE_NAME}:${IMAGE_TAG})..."
-            docker compose pull
+            echo "Pulling updated microservice containers (${IMAGE_NAME}-*:${IMAGE_TAG})..."
+            docker compose -f compose.yaml -f compose.prod.yaml pull
 
             echo "Restarting services with zero-downtime recreation..."
-            docker compose up -d --remove-orphans
+            docker compose -f compose.yaml -f compose.prod.yaml up -d --remove-orphans
 
             echo "Verifying running containers..."
-            docker compose ps
+            docker compose -f compose.yaml -f compose.prod.yaml ps
 
             echo "Waiting for services to initialize..."
             sleep 5

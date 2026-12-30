@@ -223,3 +223,7 @@ __marimo__/
 src/python_grpc/proto/*_pb2.py
 src/python_grpc/proto/*_pb2.pyi
 src/python_grpc/proto/*_pb2_grpc.py
+
+# Ansible local inventory & secrets
+infrastructure/ansible/inventory/hosts.ini
+infrastructure/ansible/group_vars/all.yml
