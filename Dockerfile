@@ -21,6 +21,10 @@ COPY pyproject.toml poetry.lock* README.md /build/
 RUN poetry config virtualenvs.in-project true \
     && poetry install --only main --no-interaction --no-ansi --no-root
 
+COPY scripts/gen_proto.py /build/scripts/gen_proto.py
+COPY src /build/src
+RUN poetry run python scripts/gen_proto.py
+
 # =============================================================
 # Stage 2: Final Lean Production Runtime Stage
 # =============================================================
@@ -35,7 +39,7 @@ RUN groupadd -r appuser && useradd -r -g appuser -d /app -s /sbin/nologin appuse
 COPY --from=builder /build/.venv /app/.venv
 
 # Copy application source code and entrypoint script
-COPY src /app/src
+COPY --from=builder /build/src /app/src
 COPY entrypoint.sh /app/entrypoint.sh
 RUN chmod +x /app/entrypoint.sh
 
