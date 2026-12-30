@@ -9,7 +9,7 @@ import grpc
 from fastapi import Depends
 from grpc_health.v1 import health_pb2_grpc
 
-from python_grpc.apps.rest_gateway.config import GRPC_TARGET
+from python_grpc.apps.rest_gateway.config import settings
 from python_grpc.core.common.config import DEFAULT_GRPC_CHANNEL_OPTIONS
 from python_grpc.core.common.interceptors import RequestIdClientInterceptor
 from python_grpc.proto import pzem_004t_pb2_grpc
@@ -18,7 +18,7 @@ from python_grpc.proto import pzem_004t_pb2_grpc
 async def get_grpc_channel() -> AsyncGenerator[grpc.aio.Channel]:
     """Manage a shared gRPC channel for the application lifespan."""
     channel = grpc.aio.insecure_channel(
-        GRPC_TARGET,
+        settings.grpc_target,
         options=DEFAULT_GRPC_CHANNEL_OPTIONS,
         interceptors=[RequestIdClientInterceptor(client_version="gateway-1.0")],
     )

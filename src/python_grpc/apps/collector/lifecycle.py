@@ -12,20 +12,7 @@ from typing import Any
 import grpc
 from grpc_health.v1 import health, health_pb2, health_pb2_grpc
 
-from python_grpc.apps.collector.config import (
-    COLLECTOR_HOST,
-    COLLECTOR_PORT,
-    DATABASE_URL,
-    LOG_LEVEL,
-    MQTT_BROKER_HOST,
-    MQTT_BROKER_PORT,
-    MQTT_CA_CERT_PATH,
-    MQTT_PASSWORD,
-    MQTT_TLS_ENABLED,
-    MQTT_TLS_INSECURE,
-    MQTT_TOPIC,
-    MQTT_USERNAME,
-)
+from python_grpc.apps.collector.config import settings
 from python_grpc.apps.collector.mqtt_consumer import CollectorMQTTConsumer
 from python_grpc.apps.collector.servicer import DeviceTelemetryServicer
 from python_grpc.core.storage import (
@@ -106,11 +93,11 @@ def start_mqtt_consumer(
         topic=mqtt_topic,
         on_status_change=_on_mqtt_status,
         loop=asyncio.get_running_loop(),
-        username=MQTT_USERNAME,
-        password=MQTT_PASSWORD,
-        tls_enabled=MQTT_TLS_ENABLED,
-        ca_cert_path=MQTT_CA_CERT_PATH,
-        tls_insecure=MQTT_TLS_INSECURE,
+        username=settings.mqtt_username,
+        password=settings.mqtt_password,
+        tls_enabled=settings.mqtt_tls_enabled,
+        ca_cert_path=settings.mqtt_ca_cert_path,
+        tls_insecure=settings.mqtt_tls_insecure,
     )
     consumer.start()
     return consumer
@@ -148,32 +135,35 @@ def parse_args() -> argparse.Namespace:
         description="PZEM-004t gRPC Telemetry Collector Service"
     )
     parser.add_argument(
-        "--host", default=COLLECTOR_HOST, help="Host address to bind to"
+        "--host", default=settings.collector_host, help="Host address to bind to"
     )
     parser.add_argument(
-        "--port", type=int, default=COLLECTOR_PORT, help="Port to listen on"
+        "--port", type=int, default=settings.collector_port, help="Port to listen on"
     )
     parser.add_argument(
         "--mqtt-host",
-        default=MQTT_BROKER_HOST,
+        default=settings.mqtt_broker_host,
         help="Optional MQTT broker host to subscribe to sensor readings",
     )
     parser.add_argument(
-        "--mqtt-port", type=int, default=MQTT_BROKER_PORT, help="MQTT broker port"
+        "--mqtt-port",
+        type=int,
+        default=settings.mqtt_broker_port,
+        help="MQTT broker port",
     )
     parser.add_argument(
         "--mqtt-topic",
-        default=MQTT_TOPIC,
+        default=settings.mqtt_topic,
         help="MQTT topic filter to subscribe to",
     )
     parser.add_argument(
         "--database-url",
-        default=DATABASE_URL,
+        default=settings.database_url,
         help="Optional PostgreSQL connection URL for persistent storage",
     )
     parser.add_argument(
         "--log-level",
-        default=LOG_LEVEL,
+        default=settings.log_level,
         choices=["DEBUG", "INFO", "WARNING", "ERROR"],
         help="Logging level",
     )

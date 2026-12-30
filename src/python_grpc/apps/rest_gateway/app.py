@@ -9,12 +9,7 @@ import os
 import uvicorn
 from fastapi import FastAPI
 
-from python_grpc.apps.rest_gateway.config import (
-    GATEWAY_HOST,
-    GATEWAY_PORT,
-    GRPC_TARGET,
-    LOG_LEVEL,
-)
+from python_grpc.apps.rest_gateway.config import settings
 from python_grpc.apps.rest_gateway.routers import health_router, telemetry_router
 
 logger = logging.getLogger("rest_gateway")
@@ -32,16 +27,18 @@ def main() -> None:
     parser = argparse.ArgumentParser(
         description="PZEM-004t REST-to-gRPC Gateway Service"
     )
-    parser.add_argument("--host", default=GATEWAY_HOST, help="Host to bind")
-    parser.add_argument("--port", type=int, default=GATEWAY_PORT, help="Port to bind")
+    parser.add_argument("--host", default=settings.gateway_host, help="Host to bind")
+    parser.add_argument(
+        "--port", type=int, default=settings.gateway_port, help="Port to bind"
+    )
     parser.add_argument(
         "--grpc-target",
-        default=GRPC_TARGET,
+        default=settings.grpc_target,
         help="Target gRPC server",
     )
     parser.add_argument(
         "--log-level",
-        default=LOG_LEVEL,
+        default=settings.log_level,
         choices=["DEBUG", "INFO", "WARNING", "ERROR"],
         help="Logging level",
     )

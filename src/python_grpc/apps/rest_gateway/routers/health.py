@@ -8,7 +8,7 @@ import grpc
 from fastapi import APIRouter, HTTPException
 from grpc_health.v1 import health_pb2
 
-from python_grpc.apps.rest_gateway.config import GRPC_TARGET
+from python_grpc.apps.rest_gateway.config import settings
 from python_grpc.apps.rest_gateway.dependencies import HealthStubDep
 from python_grpc.apps.rest_gateway.schemas import HealthResponse
 
@@ -18,7 +18,7 @@ router = APIRouter(tags=["Health"])
 @router.get("/health/live")
 async def liveness_check() -> HealthResponse:
     """Liveness probe confirming the gateway process and event loop are responsive."""
-    return HealthResponse(status="ok", grpc_target=GRPC_TARGET)
+    return HealthResponse(status="ok", grpc_target=settings.grpc_target)
 
 
 @router.get("/health/ready")
@@ -44,6 +44,6 @@ async def readiness_check(health_stub: HealthStubDep) -> HealthResponse:
 
     return HealthResponse(
         status="ready",
-        grpc_target=GRPC_TARGET,
+        grpc_target=settings.grpc_target,
         grpc_status=status_name,
     )

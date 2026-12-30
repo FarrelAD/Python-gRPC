@@ -1,29 +1,32 @@
 """Configuration settings for the gRPC Telemetry Collector service."""
 
-from __future__ import annotations
-
-import os
-
-from dotenv import load_dotenv
-
-load_dotenv()
+from pydantic import Field
+from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
-def _env_flag(name: str) -> bool:
-    return os.getenv(name, "").lower() in {"1", "true", "yes"}
+class CollectorSettings(BaseSettings):
+    """Environment-backed settings for the gRPC Collector service."""
+
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
+
+    collector_host: str = "0.0.0.0"
+    collector_port: int = Field(default=50051, ge=1, le=65535)
+
+    mqtt_broker_host: str | None = None
+    mqtt_broker_port: int = Field(default=1883, ge=1, le=65535)
+    mqtt_topic: str = "devices/+/telemetry"
+    mqtt_username: str | None = None
+    mqtt_password: str | None = None
+    mqtt_tls_enabled: bool = False
+    mqtt_ca_cert_path: str | None = None
+    mqtt_tls_insecure: bool = False
+
+    database_url: str | None = None
+    log_level: str = "INFO"
 
 
-COLLECTOR_HOST: str = os.getenv("COLLECTOR_HOST", "0.0.0.0")
-COLLECTOR_PORT: int = int(os.getenv("COLLECTOR_PORT", "50051"))
-
-MQTT_BROKER_HOST: str | None = os.getenv("MQTT_BROKER_HOST")
-MQTT_BROKER_PORT: int = int(os.getenv("MQTT_BROKER_PORT", "1883"))
-MQTT_TOPIC: str = os.getenv("MQTT_TOPIC", "devices/+/telemetry")
-MQTT_USERNAME: str | None = os.getenv("MQTT_USERNAME")
-MQTT_PASSWORD: str | None = os.getenv("MQTT_PASSWORD")
-MQTT_TLS_ENABLED: bool = _env_flag("MQTT_TLS_ENABLED")
-MQTT_CA_CERT_PATH: str | None = os.getenv("MQTT_CA_CERT_PATH")
-MQTT_TLS_INSECURE: bool = _env_flag("MQTT_TLS_INSECURE")
-
-DATABASE_URL: str | None = os.getenv("DATABASE_URL")
-LOG_LEVEL: str = os.getenv("LOG_LEVEL", "INFO")
+settings = CollectorSettings()
