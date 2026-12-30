@@ -4,36 +4,19 @@ Subscribes to telemetry topics on an MQTT broker and directly feeds received
 PZEM-004T readings into the collector servicer and its pub/sub broadcast hub.
 """
 
-from __future__ import annotations
-
 import asyncio
-import json
 import logging
 import ssl
 import threading
 from collections.abc import Callable
 
 import paho.mqtt.client as mqtt
-from pydantic import BaseModel, Field, ValidationError
+from pydantic import ValidationError
 
+from python_grpc.apps.collector.schemas import MQTTReadingPayload
 from python_grpc.apps.collector.servicer import DeviceTelemetryServicer
-from python_grpc.proto import pzem_004t_pb2
 
 logger = logging.getLogger("collector_mqtt_consumer")
-
-
-class MQTTReadingPayload(BaseModel):
-    """Validated JSON schema for incoming MQTT telemetry messages."""
-
-    device_id: str = Field(default="UNKNOWN", min_length=1)
-    device_type: str = "PZEM-004T"
-    timestamp_unix_ms: int = 0
-    voltage: float = Field(default=0.0, ge=0.0, le=1000.0)
-    current: float = Field(default=0.0, ge=0.0, le=1000.0)
-    active_power: float = Field(default=0.0, ge=0.0)
-    energy: float = Field(default=0.0, ge=0.0)
-    frequency: float = Field(default=50.0, ge=45.0, le=65.0)
-    power_factor: float = Field(default=1.0, ge=0.0, le=1.0)
 
 
 class CollectorMQTTConsumer:
@@ -124,19 +107,9 @@ class CollectorMQTTConsumer:
             message: mqtt.MQTTMessage,
         ) -> None:
             try:
-                raw = json.loads(message.payload.decode("utf-8"))
-                validated = MQTTReadingPayload.model_validate(raw)
-                reading = pzem_004t_pb2.ReadingReport(
-                    device_id=validated.device_id,
-                    device_type=validated.device_type,
-                    timestamp_unix_ms=validated.timestamp_unix_ms,
-                    voltage=validated.voltage,
-                    current=validated.current,
-                    active_power=validated.active_power,
-                    energy=validated.energy,
-                    frequency=validated.frequency,
-                    power_factor=validated.power_factor,
-                )
+                reading = MQTTReadingPayload.model_validate_json(
+                    message.payload
+                ).to_proto()
                 if self._loop is not None and self._loop.is_running():
                     future = asyncio.run_coroutine_threadsafe(
                         self.servicer.ingest_reading_async(reading),
@@ -146,7 +119,7 @@ class CollectorMQTTConsumer:
                 else:
                     ack = self.servicer.ingest_reading(reading)
                 logger.debug("MQTT reading ingested: %s", ack.message)
-            except (json.JSONDecodeError, ValidationError, ValueError) as err:
+            except (ValidationError, ValueError) as err:
                 logger.warning("Failed to parse MQTT message payload: %s", err)
 
         client.on_connect = on_connect

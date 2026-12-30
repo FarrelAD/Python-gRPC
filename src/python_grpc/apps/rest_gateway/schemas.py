@@ -1,20 +1,29 @@
 """Pydantic data validation schemas for the REST-to-gRPC Gateway."""
 
-from __future__ import annotations
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field
 
+from python_grpc.core.common.schemas import (
+    Current,
+    DeviceId,
+    Frequency,
+    NonNegativeFloat,
+    PowerFactor,
+    Voltage,
+)
+
 
 class ReadingPayload(BaseModel):
-    device_id: str = Field(examples=["PZEM-004T-REST-01"])
+    device_id: Annotated[DeviceId, Field(examples=["PZEM-004T-REST-01"])]
     device_type: str = "PZEM-004T"
     timestamp_unix_ms: int | None = None
-    voltage: float = Field(ge=0.0, le=1000.0)
-    current: float = Field(ge=0.0, le=1000.0)
-    active_power: float = Field(ge=0.0)
-    energy: float = Field(ge=0.0)
-    frequency: float = Field(ge=45.0, le=65.0)
-    power_factor: float = Field(ge=0.0, le=1.0)
+    voltage: Voltage
+    current: Current
+    active_power: NonNegativeFloat
+    energy: NonNegativeFloat
+    frequency: Frequency
+    power_factor: PowerFactor
 
 
 class AckResponse(BaseModel):
@@ -30,6 +39,6 @@ class BatchSummaryResponse(BaseModel):
 
 
 class HealthResponse(BaseModel):
-    status: str
+    status: Literal["ok", "ready"]
     grpc_target: str
     grpc_status: str | None = None

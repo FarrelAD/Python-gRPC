@@ -223,4 +223,15 @@ def test_mqtt_consumer_rejects_invalid_payload() -> None:
     out_of_range.payload = b'{"device_id": "d1", "voltage": 9999.0}'
     client.on_message(client, None, out_of_range)
 
+    blank_device_id = mqtt.MQTTMessage(topic=b"devices/d1/telemetry")
+    blank_device_id.payload = b'{"device_id": "   ", "voltage": 230.0}'
+    client.on_message(client, None, blank_device_id)
+
     assert len(servicer.readings) == 0
+
+    padded_device_id = mqtt.MQTTMessage(topic=b"devices/d1/telemetry")
+    padded_device_id.payload = b'{"device_id": "  PZEM-TRIM  ", "voltage": 230.0}'
+    client.on_message(client, None, padded_device_id)
+
+    assert len(servicer.readings) == 1
+    assert servicer.readings[0].device_id == "PZEM-TRIM"
