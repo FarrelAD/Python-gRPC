@@ -20,6 +20,7 @@ collector = [
     "paho-mqtt (>=2.2.0,<3.0.0)",
     "sqlalchemy[asyncio] (>=2.0,<3.0)",
     "psycopg[binary] (>=3.2,<4.0)",
+    "alembic (>=1.14,<2.0)",
 ]
 gateway = [
     "fastapi (>=0.141.1,<0.142.0)",

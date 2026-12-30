@@ -4,16 +4,31 @@ from __future__ import annotations
 
 import asyncio
 import sys
+from pathlib import Path
 
 import grpc
 import pytest
+from alembic import command
+from alembic.config import Config
+from alembic.script import ScriptDirectory
+from sqlalchemy import text
 from testcontainers.community.postgres import PostgresContainer
 
 from python_grpc.apps.collector.servicer import DeviceTelemetryServicer
-from python_grpc.core.storage import PostgresTelemetryRepository
+from python_grpc.core.storage import PostgresTelemetryRepository, normalize_postgres_url
 from python_grpc.proto import pzem_004t_pb2, pzem_004t_pb2_grpc
 
 pytestmark = pytest.mark.integration
+
+_REPO_ROOT = Path(__file__).resolve().parents[2]
+
+
+def _run_migrations(connection_url: str) -> str | None:
+    cfg = Config(str(_REPO_ROOT / "alembic.ini"))
+    cfg.set_main_option("script_location", str(_REPO_ROOT / "migrations"))
+    cfg.set_main_option("sqlalchemy.url", normalize_postgres_url(connection_url))
+    command.upgrade(cfg, "head")
+    return ScriptDirectory.from_config(cfg).get_current_head()
 
 
 def test_postgres_18_repository_persistence() -> None:
@@ -21,9 +36,13 @@ def test_postgres_18_repository_persistence() -> None:
 
     async def _run(connection_url: str) -> None:
         repo = PostgresTelemetryRepository(connection_url)
-        await repo.ensure_schema()
         try:
             assert await repo.ping() is True
+            async with repo._engine.connect() as conn:
+                version = await conn.scalar(
+                    text("SELECT version_num FROM alembic_version")
+                )
+                assert version == expected_head
 
             r1 = pzem_004t_pb2.ReadingReport(
                 device_id="PG-DEV-01",
@@ -61,8 +80,10 @@ def test_postgres_18_repository_persistence() -> None:
             await repo.close()
 
     with PostgresContainer("postgres:18-alpine") as pg:
+        url = pg.get_connection_url()
+        expected_head = _run_migrations(url)
         loop_factory = asyncio.SelectorEventLoop if sys.platform == "win32" else None
-        asyncio.run(_run(pg.get_connection_url()), loop_factory=loop_factory)
+        asyncio.run(_run(url), loop_factory=loop_factory)
 
 
 def test_servicer_grpc_rpcs_with_real_postgres_18() -> None:
@@ -70,7 +91,6 @@ def test_servicer_grpc_rpcs_with_real_postgres_18() -> None:
 
     async def _run(connection_url: str) -> None:
         repo = PostgresTelemetryRepository(connection_url)
-        await repo.ensure_schema()
         server = grpc.aio.server()
         servicer = DeviceTelemetryServicer(repository=repo)
         pzem_004t_pb2_grpc.add_DeviceTelemetryServicer_to_server(servicer, server)
@@ -144,5 +164,7 @@ def test_servicer_grpc_rpcs_with_real_postgres_18() -> None:
             await repo.close()
 
     with PostgresContainer("postgres:18-alpine") as pg:
+        url = pg.get_connection_url()
+        _run_migrations(url)
         loop_factory = asyncio.SelectorEventLoop if sys.platform == "win32" else None
-        asyncio.run(_run(pg.get_connection_url()), loop_factory=loop_factory)
+        asyncio.run(_run(url), loop_factory=loop_factory)

@@ -1,5 +1,29 @@
 services:
   # -------------------------------------------------------------
+  # Database Migration Init Job (Alembic)
+  # -------------------------------------------------------------
+  collector-migrate:
+    image: ${IMAGE_NAME:-python-grpc}-collector:${IMAGE_TAG:-latest}
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        PYTHON_VERSION: ${PYTHON_VERSION:-3.14}
+        SERVICE_EXTRAS: collector
+    command: migrate
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      - DATABASE_URL=postgresql://${POSTGRES_USER:-telemetry}:${POSTGRES_PASSWORD:-telemetry}@postgres.internal:5432/${POSTGRES_DB:-telemetry}
+    env_file:
+      - path: .env
+        required: false
+    networks:
+      cloud-tier:
+    restart: "no"
+
+  # -------------------------------------------------------------
   # Cloud Server Tier (Central Telemetry Collector & Health Check)
   # -------------------------------------------------------------
   collector-service:
@@ -18,6 +42,8 @@ services:
         condition: service_healthy
       postgres:
         condition: service_healthy
+      collector-migrate:
+        condition: service_completed_successfully
     healthcheck:
       test:
         [

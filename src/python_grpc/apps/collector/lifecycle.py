@@ -31,7 +31,6 @@ async def create_repository(database_url: str | None) -> TelemetryRepository:
         logger.info("No DATABASE_URL configured; using in-memory repository.")
         return InMemoryTelemetryRepository()
     pg_repo = PostgresTelemetryRepository(database_url)
-    await pg_repo.ensure_schema()
     logger.info("Initialized PostgreSQL telemetry repository.")
     return pg_repo
 
