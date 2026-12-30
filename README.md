@@ -11,7 +11,7 @@ to explore how external REST clients interact with internal gRPC microservices.
 
 ```mermaid
 flowchart LR
-    subgraph Microcontrollers["IoT Microcontrollers (e.g. ESP32)"]
+    subgraph Microcontrollers["IoT Microcontrollers (dev / staging profile)"]
         ESP32["ESP32 + PZEM-004T\n(apps/mqtt_sensor_node)\n[paho-mqtt]"]
     end
 
@@ -19,37 +19,55 @@ flowchart LR
         Broker["Eclipse Mosquitto\n(devices/+/telemetry)"]
     end
 
+    subgraph Storage["Database & Migrations"]
+        Migrate["collector-migrate\n(Alembic Upgrade)"]
+        PG["PostgreSQL 18\n(core/storage/)"]
+        Migrate -.->|"Schema Migration"| PG
+    end
+
     subgraph Collector["Telemetry Collector Service (Port 50051)"]
-        MQTTSub["Embedded MQTT Consumer\n(paho-mqtt)"]
-        Serv["DeviceTelemetryServicer\n(Pub/Sub & In-Memory Store)"]
+        MQTTSub["Resilient MQTT Consumer\n(paho-mqtt + retry/TLS)"]
+        Serv["DeviceTelemetryServicer\n(Pub/Sub + Repository)"]
         gRPCServer["gRPC Server (HTTP/2)\n(Port 50051)"]
         MQTTSub -->|"Internal Ingest"| Serv
+        Serv <-->|"Persist / Query"| PG
         Serv <--> gRPCServer
     end
 
     subgraph RESTConsumer["Web / Mobile / Dashboard"]
+        Caddy["Caddy Reverse Proxy\n(compose.prod.yaml / HTTPS)"]
         REST["REST-to-gRPC Gateway\n(apps/rest_gateway)\n(FastAPI - Port 8000)"]
+        Caddy --> REST
     end
 
     ESP32 -->|"MQTT Publish (JSON)"| Broker
     Broker -->|"MQTT Subscribe"| MQTTSub
-    REST ==>|"gRPC Unary & Batch (HTTP/2)"| gRPCServer
+    REST ==>|"gRPC Unary, Batch & Query (HTTP/2)"| gRPCServer
 ```
 
 ### Key Features & Patterns Explored
 
 - **IoT Protocol Integration**:
-  - **MQTT**: Lightweight pub/sub for resource-constrained microcontrollers (ESP32) reading PZEM-004T sensors.
-  - **Embedded MQTT Ingestion**: Telemetry Collector directly consumes MQTT telemetry topics into its real-time pub/sub hub.
-  - **FastAPI REST Gateway**: Modular HTTP backend for external web/mobile dashboards and REST API consumers.
+  - **MQTT**: Lightweight pub/sub for resource-constrained microcontrollers (ESP32) reading PZEM-004T sensors (runs under Compose `dev` / `staging` profiles).
+  - **Resilient MQTT Ingestion**: Telemetry Collector embeds an MQTT consumer with background retry, optional TLS, and clean lifespan shutdown, feeding directly into the real-time pub/sub hub and database repository.
+  - **FastAPI REST Gateway**: Modular HTTP backend for external web/mobile dashboards and REST API consumers, including `GET /api/telemetry` history queries.
+- **PostgreSQL 18 & Alembic Migrations**:
+  - Async SQLAlchemy + `psycopg` persistence in `core/storage/`, with dedicated `collector-migrate` init container running Alembic migrations on startup.
+- **Pydantic v2 & `pydantic-settings`**:
+  - Strict Pydantic v2 schemas across `core/common/schemas.py`, `collector/schemas.py`, and `rest_gateway/schemas.py`, with environment-driven `BaseSettings` configured via `.env` (`.env.example`).
 - **gRPC Interceptors**:
   - **Client-Side**: Injects distributed tracing headers (`x-request-id`) and `x-client-version`.
   - **Server-Side**: Performance metrics logging (RPC duration, peer IP, status code) and unhandled exception recovery translating errors safely into gRPC status codes.
-- **Official Health Checking (`grpc.health.v1`)**: Exposes standard gRPC health checks for Kubernetes liveness/readiness probes and load balancers.
-- **Connection Resilience**: Configured HTTP/2 keepalive pings (`grpc.keepalive_time_ms`), request timeouts (deadlines), and auto-reconnects.
-- **Container Orchestration**: Multi-container Docker Compose topology orchestrating Mosquitto MQTT, Collector (with embedded MQTT subscriber), and REST Gateway across segmented bridge networks.
+- **Health Checking (gRPC & HTTP)**:
+  - `collector` exposes standard `grpc.health.v1` probes.
+  - `rest_gateway` exposes HTTP `/health/live` (liveness) and `/health/ready` (readiness) probes.
+- **Connection Resilience & Per-Service Packaging**:
+  - HTTP/2 keepalive pings (`grpc.keepalive_time_ms`), request deadlines, and auto-reconnects.
+  - Single `pyproject.toml` with per-service optional extras (`collector`, `gateway`, `sensor`, `all`) so containers and hosts only install what they need.
+- **Container Orchestration & VPS IaC**:
+  - Multi-file Docker Compose (`compose.yaml`, `compose.override.yaml` with `develop.watch`, and `compose.prod.yaml` with Caddy HTTPS reverse proxy) plus Ansible playbooks in [`infrastructure/ansible/`](infrastructure/ansible/README.md).
 
-### The four gRPC call types
+### The five gRPC RPCs
 
 | RPC | Type | Direction | Meaning |
 |---|---|---|---|
@@ -57,49 +75,75 @@ flowchart LR
 | `ReportReadings` | client-streaming | client ⇉ server | batch upload, server replies with a `BatchSummary` |
 | `Subscribe` | server-streaming | server ⇉ client | collector streams live readings for a device |
 | `StreamTelemetry` | bidi-streaming | client ⇄ server | continuous two-way exchange, ack per reading |
+| `GetReadings` | unary-unary | client → server | query persisted readings history from PostgreSQL / repository |
 
 ### File layout
 
 ```
 src/python_grpc/
-  proto/                       # protobuf schema + generated stubs
+  proto/                       # protobuf schema + generated stubs (gitignored)
     pzem_004t.proto            # schema (authoritative)
-    pzem_004t_pb2.py           # generated message classes
-    pzem_004t_pb2_grpc.py      # generated service stubs
+    pzem_004t_pb2.py           # generated by scripts/gen_proto.py
+    pzem_004t_pb2_grpc.py      # generated by scripts/gen_proto.py
   core/                        # shared core domain and infrastructure
     common/
       config.py                # HTTP/2 keepalive & channel options
       interceptors.py          # client & server interceptors (tracing, metrics)
+      schemas.py               # shared Pydantic v2 domain schemas
     device/
       pzem_004t.py             # PZEM004TDevice hardware physics simulator
+    storage/
+      models.py                # SQLAlchemy ORM models (TelemetryReadingModel)
+      repository.py            # async PostgreSQL + in-memory telemetry repositories
   apps/                        # autonomous deployable applications
     collector/                 # Cloud-tier: Telemetry Collector Server (gRPC + Embedded MQTT)
-      app.py                   # server lifecycle, embedded MQTT consumer, health check
-      mqtt_consumer.py         # paho-mqtt background subscriber feeding servicer directly
-      servicer.py              # in-memory pub/sub telemetry broadcast servicer
+      app.py                   # gRPC server setup & entry orchestration
+      config.py                # CollectorSettings (pydantic-settings)
+      lifecycle.py             # async lifespan, DB engine & MQTT startup/shutdown
+      mqtt_consumer.py         # resilient paho-mqtt subscriber (retry/TLS)
+      schemas.py               # MQTT payload validation schemas
+      servicer.py              # gRPC servicer (pub/sub + repository persistence)
       __main__.py              # CLI entry point (python -m python_grpc.apps.collector)
     mqtt_sensor_node/          # Edge-tier: Microcontroller (ESP32) MQTT Sensor Node
       app.py                   # sensor reading & MQTT JSON publishing loop
       __main__.py              # CLI entry point (python -m python_grpc.apps.mqtt_sensor_node)
     rest_gateway/              # Consumer-tier: Modular FastAPI REST-to-gRPC Gateway
-      app.py                   # FastAPI app factory & lifespan
-      config.py                # Gateway configuration settings
-      dependencies.py          # Dependency injection & stub resolver
-      schemas.py               # Pydantic models for validation
+      app.py                   # FastAPI app & lifespan
+      config.py                # GatewaySettings (pydantic-settings)
+      dependencies.py          # Dependency injection & gRPC stub resolver
+      schemas.py               # Pydantic models for REST validation
       routers/                 # Modular APIRouters (telemetry, health)
       __main__.py              # CLI entry point (python -m python_grpc.apps.rest_gateway)
+migrations/                    # Alembic database migrations
+  env.py                       # async Alembic migration runner
+  versions/                    # versioned schema revisions
 scripts/
-  gen_proto.py                 # regenerate stubs from the proto
-  simulate_cross_host.py       # multi-host cross-network simulation script
+  gen_proto.py                 # regenerate protobuf stubs from .proto
 tests/
-  test_device.py               # sensor simulator unit tests
-  test_telemetry.py            # end-to-end 4 gRPC streaming patterns
-  test_cross_host.py           # multi-client pub/sub broadcasting & disconnect resilience
-  test_health_and_interceptors.py # gRPC health & interceptor integration tests
-  test_gateway.py              # FastAPI REST-to-gRPC gateway integration tests
-  test_mqtt_pipeline.py        # Embedded MQTT ingestion & gRPC live streaming tests
-Dockerfile                     # multi-app container build
-docker-compose.yml             # (or compose.yaml) multi-network orchestration with Mosquitto MQTT broker
+  unit/                        # fast unit & in-process tests (default pytest run)
+    test_config.py
+    test_cross_host.py
+    test_device.py
+    test_gateway.py
+    test_health_and_interceptors.py
+    test_mqtt_pipeline.py
+    test_storage.py
+    test_telemetry.py
+  integration/                 # Docker Testcontainers integration tests (-m integration)
+    test_compose_e2e.py
+    test_mqtt_broker_integration.py
+    test_postgres_integration.py
+infrastructure/
+  ansible/                     # VPS bootstrap & deployment playbooks (see README.md)
+alembic.ini                    # Alembic configuration
+Caddyfile                      # Caddy HTTPS reverse proxy config for production
+Dockerfile                     # multi-app container build (SERVICE_EXTRAS arg)
+compose.yaml                   # base multi-network stack (PostgreSQL, Mosquitto, Collector, Gateway)
+compose.override.yaml          # local dev overrides (develop.watch & exposed ports)
+compose.prod.yaml              # production overrides (GHCR images & Caddy HTTPS proxy)
+.env.example                   # environment variable template
+.python-version                # pinned Python version (3.14)
+.pre-commit-config.yaml        # Ruff & Pyrefly pre-commit hooks
 ```
 
 ## Requirements
@@ -161,13 +205,20 @@ poetry run pytest -v --cov=python_grpc
 poetry run pytest -m integration -v
 ```
 
-Tests run 18 automated integration and unit tests covering:
-- Sensor physics and energy accumulation ([`tests/test_device.py`](tests/test_device.py))
-- All 4 gRPC streaming patterns ([`tests/test_telemetry.py`](tests/test_telemetry.py))
-- Cross-host multi-client pub/sub broadcasting & disconnect resilience ([`tests/test_cross_host.py`](tests/test_cross_host.py))
-- Standard gRPC Health Checking (`grpc.health.v1`) & Interceptors ([`tests/test_health_and_interceptors.py`](tests/test_health_and_interceptors.py))
-- FastAPI REST-to-gRPC unary and batch forwarding ([`tests/test_gateway.py`](tests/test_gateway.py))
-- Simulated ESP32 MQTT pub/sub ingestion into gRPC Collector ([`tests/test_mqtt_pipeline.py`](tests/test_mqtt_pipeline.py))
+Tests include **47** fast unit/in-process tests in `tests/unit/` and **4** Docker Testcontainers integration tests in `tests/integration/`:
+- **Unit & in-process (`tests/unit/`)**:
+  - Sensor physics and energy accumulation ([`test_device.py`](tests/unit/test_device.py))
+  - Pydantic settings and environment configuration ([`test_config.py`](tests/unit/test_config.py))
+  - All gRPC streaming patterns and `GetReadings` ([`test_telemetry.py`](tests/unit/test_telemetry.py))
+  - Cross-host multi-client pub/sub broadcasting & disconnect resilience ([`test_cross_host.py`](tests/unit/test_cross_host.py))
+  - Standard gRPC Health Checking (`grpc.health.v1`) & Interceptors ([`test_health_and_interceptors.py`](tests/unit/test_health_and_interceptors.py))
+  - FastAPI REST-to-gRPC forwarding, history queries & `/health/live` / `/health/ready` ([`test_gateway.py`](tests/unit/test_gateway.py))
+  - Simulated ESP32 MQTT pub/sub ingestion into gRPC Collector ([`test_mqtt_pipeline.py`](tests/unit/test_mqtt_pipeline.py))
+  - Telemetry repository & storage layer ([`test_storage.py`](tests/unit/test_storage.py))
+- **Integration (`tests/integration/`, requires Docker)**:
+  - Real Eclipse Mosquitto broker ingestion ([`test_mqtt_broker_integration.py`](tests/integration/test_mqtt_broker_integration.py))
+  - Real PostgreSQL 18 + Alembic migrations & repository persistence ([`test_postgres_integration.py`](tests/integration/test_postgres_integration.py))
+  - Full Compose-style end-to-end pipeline ([`test_compose_e2e.py`](tests/integration/test_compose_e2e.py))
 
 ## Python 3.14 Testing & Docker Builds
 
@@ -194,21 +245,26 @@ docker build -t python-grpc:3.14 .
 docker compose build
 ```
 
-## Code Formatting & Linting
+## Code Formatting, Linting & Pre-commit
 
 Ruff is used for ultra-fast linting and code formatting:
 ```bash
 # Check for lint violations
-poetry run ruff check .
+poetry run ruff check src tests scripts migrations
 
 # Automatically apply safe lint fixes
-poetry run ruff check --fix .
+poetry run ruff check --fix src tests scripts migrations
 
 # Check formatting without modifying files
-poetry run ruff format --check .
+poetry run ruff format --check src tests scripts migrations
 
-# Automatically format the entire codebase
-poetry run ruff format .
+# Automatically format the codebase
+poetry run ruff format src tests scripts migrations
+```
+
+Git pre-commit hooks are configured in `.pre-commit-config.yaml` (running Ruff lint, Ruff format, and Pyrefly type checking):
+```bash
+poetry run pre-commit run --all-files
 ```
 
 ## Type Checking
@@ -223,24 +279,28 @@ poetry run pyrefly check
 The repository includes preconfigured GitHub Actions workflows in `.github/workflows/`:
 
 1. **Continuous Integration (`.github/workflows/ci.yml`)**:
-   - Triggers on PRs and pushes to `main`.
-   - Runs linting (`ruff`), strict type checking (`pyrefly`), and Protobuf stub freshness checks on Python 3.14.
-   - Executes automated test suite on **Python 3.14**.
+   - Triggers on PRs to `main` and reads the Python version from `.python-version` (`3.14`).
+   - **Lint, Type Check & Proto Verification**: Runs `ruff check`, `ruff format --check`, `pyrefly check`, and Protobuf stub generation.
+   - **Test Suite**: Executes the unit test suite (`poetry run pytest -v --cov=python_grpc`).
+   - **Container Integration Tests (Testcontainers)**: Runs Docker-backed integration tests (`poetry run pytest -m integration -v`).
 
 2. **Manual Deployment to Target Server (`.github/workflows/deploy.yml`)**:
    - Strictly developer-triggered via GitHub Actions **"Run workflow"** (`workflow_dispatch`).
    - Supports parameter selection:
      - `environment`: `staging` or `production`.
-     - `run_tests`: Boolean toggle to run or skip full test verification before deploy.
+     - `run_tests`: Boolean toggle to run or skip pre-deploy checks.
      - `deploy_tag`: Optional specific image tag or commit SHA.
-   - **Job 1 (verify-tests)**: Runs strict type checks and the 14 automated tests (conditional).
-   - **Job 2 (build-and-push)**: Builds multi-architecture images (`linux/amd64`, `linux/arm64`) and pushes to **GHCR** (`ghcr.io/farrelad/python-grpc`).
-   - **Job 3 (deploy-remote)**: Connects via SSH to the remote host, pulls pre-built images with `IMAGE_NAME=ghcr.io/farrelad/python-grpc docker compose pull`, performs a zero-downtime container recreation with `docker compose up -d`, and verifies service health with a live HTTP `/health/ready` probe.
+   - **Job 1 (`verify-tests`)**: Runs strict type checks (`pyrefly`) and the automated unit test suite (conditional).
+   - **Job 2 (`build-and-push`)**: Validates `compose.yaml` + `compose.prod.yaml`, builds per-service multi-architecture images (`linux/amd64`, `linux/arm64`) with `SERVICE_EXTRAS` (`collector`, `gateway`), and pushes to **GHCR** (`ghcr.io/<owner>/<repo>-collector` and `ghcr.io/<owner>/<repo>-gateway`).
+   - **Job 3 (`deploy-remote`)**: Connects via SSH to the remote host, pulls pre-built images with `docker compose -f compose.yaml -f compose.prod.yaml pull`, restarts services with `docker compose -f compose.yaml -f compose.prod.yaml up -d --remove-orphans`, and verifies service health with a live HTTP `/health/ready` probe.
+
+3. **VPS Infrastructure as Code (`infrastructure/ansible/`)**:
+   - Provides Ansible playbooks (`bootstrap.yml` and `deploy.yml`) to provision a fresh VPS with Docker and deploy the production stack (`compose.yaml` + `compose.prod.yaml` + `Caddyfile`). See [`infrastructure/ansible/README.md`](infrastructure/ansible/README.md).
 
 ### Target Server GitHub Secrets
 To deploy to a remote server, configure these in **Settings -> Secrets and variables -> Actions**:
 - `SERVER_HOST`: Remote server IP address or hostname
 - `SERVER_USER`: Remote SSH username (e.g. `ubuntu`)
 - `SERVER_SSH_KEY`: Private SSH key authorized on the server
-- `SERVER_DEPLOY_PATH`: Target directory on the server containing `docker-compose.yml` (default: `/opt/python-grpc`)
+- `SERVER_DEPLOY_PATH`: Target directory on the server containing `compose.yaml` and `compose.prod.yaml` (default: `/opt/python-grpc`)
 - `SERVER_PORT`: (Optional) SSH port, defaults to 22
