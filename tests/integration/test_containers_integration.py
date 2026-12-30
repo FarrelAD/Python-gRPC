@@ -161,6 +161,22 @@ def test_compose_stack_end_to_end() -> None:
         assert len(history) >= 3
         assert all(item["device_id"] == "TC-REST-01" for item in history)
 
+        # Verify mqtt-sensor-node -> mosquitto -> collector -> postgres -> rest-gateway E2E
+        deadline = time.monotonic() + 20.0
+        mqtt_history: list[dict[str, object]] = []
+        while time.monotonic() < deadline:
+            r = httpx.get(
+                f"{base_url}/api/telemetry",
+                params={"device_id": "ESP32-PZEM-01", "limit": 10},
+                timeout=5.0,
+            )
+            if r.status_code == 200 and r.json():
+                mqtt_history = r.json()
+                break
+            time.sleep(1.0)
+        assert len(mqtt_history) >= 1
+        assert mqtt_history[0]["device_id"] == "ESP32-PZEM-01"
+
 
 def test_postgres_18_repository_persistence() -> None:
     """Verify SQLAlchemy + psycopg persistence against a real PostgreSQL 18 container."""
