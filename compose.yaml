@@ -34,6 +34,9 @@ services:
       - MQTT_BROKER_HOST=broker.internal
       - MQTT_BROKER_PORT=1883
       - DATABASE_URL=postgresql://${POSTGRES_USER:-telemetry}:${POSTGRES_PASSWORD:-telemetry}@postgres.internal:5432/${POSTGRES_DB:-telemetry}
+    env_file:
+      - path: .env
+        required: false
     networks:
       cloud-tier:
         aliases:
@@ -71,6 +74,9 @@ services:
       start_period: 10s
     environment:
       - GRPC_TARGET=collector.internal:50051
+    env_file:
+      - path: .env
+        required: false
     networks:
       cloud-tier:
     restart: unless-stopped
@@ -124,6 +130,9 @@ services:
         condition: service_healthy
     environment:
       - LOG_LEVEL=${LOG_LEVEL:-INFO}
+    env_file:
+      - path: .env
+        required: false
     networks:
       edge-tier:
     restart: unless-stopped
@@ -137,6 +146,9 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-telemetry}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-telemetry}
       POSTGRES_DB: ${POSTGRES_DB:-telemetry}
+    env_file:
+      - path: .env
+        required: false
     volumes:
       - postgres_data:/var/lib/postgresql
     healthcheck:
