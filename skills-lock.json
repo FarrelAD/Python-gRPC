@@ -83,6 +83,13 @@
       "skillPath": "fastapi/.agents/skills/fastapi/SKILL.md",
       "source": "fastapi/fastapi",
       "sourceType": "github"
+    },
+    "pydantic": {
+      "commit": "5ca2e95979394b2cc27e3d72bbac37e1f746327e",
+      "computedHash": "434540e43897b5ad8db567d7a77bd71ec0522e10134aaa23941050ca7ff7e1e7",
+      "skillPath": "skills/pydantic/SKILL.md",
+      "source": "pydantic/skills",
+      "sourceType": "github"
     }
   },
   "version": 2
