@@ -24,7 +24,7 @@ _sym_db = _symbol_database.Default()
 
 
 
-DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n!python_grpc/proto/pzem_004t.proto\x12\x08pzem004t\"\xc3\x01\n\rReadingReport\x12\x11\n\tdevice_id\x18\x01 \x01(\t\x12\x13\n\x0b\x64\x65vice_type\x18\x02 \x01(\t\x12\x19\n\x11timestamp_unix_ms\x18\x03 \x01(\x03\x12\x0f\n\x07voltage\x18\x04 \x01(\x01\x12\x0f\n\x07\x63urrent\x18\x05 \x01(\x01\x12\x14\n\x0c\x61\x63tive_power\x18\x06 \x01(\x01\x12\x0e\n\x06\x65nergy\x18\x07 \x01(\x01\x12\x11\n\tfrequency\x18\x08 \x01(\x01\x12\x14\n\x0cpower_factor\x18\t \x01(\x01\"D\n\x03\x41\x63k\x12\x0f\n\x07success\x18\x01 \x01(\x08\x12\x0f\n\x07message\x18\x02 \x01(\t\x12\x1b\n\x13received_at_unix_ms\x18\x03 \x01(\x03\"L\n\x0c\x42\x61tchSummary\x12\x10\n\x08received\x18\x01 \x01(\x05\x12\x10\n\x08rejected\x18\x02 \x01(\x05\x12\x18\n\x10\x61vg_active_power\x18\x03 \x01(\x01\"%\n\x10SubscribeRequest\x12\x11\n\tdevice_id\x18\x01 \x01(\t2\x92\x02\n\x0f\x44\x65viceTelemetry\x12\x37\n\rReportReading\x12\x17.pzem004t.ReadingReport\x1a\r.pzem004t.Ack\x12\x43\n\x0eReportReadings\x12\x17.pzem004t.ReadingReport\x1a\x16.pzem004t.BatchSummary(\x01\x12\x42\n\tSubscribe\x12\x1a.pzem004t.SubscribeRequest\x1a\x17.pzem004t.ReadingReport0\x01\x12=\n\x0fStreamTelemetry\x12\x17.pzem004t.ReadingReport\x1a\r.pzem004t.Ack(\x01\x30\x01\x62\x06proto3')
+DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n!python_grpc/proto/pzem_004t.proto\x12\x08pzem004t\"\xc3\x01\n\rReadingReport\x12\x11\n\tdevice_id\x18\x01 \x01(\t\x12\x13\n\x0b\x64\x65vice_type\x18\x02 \x01(\t\x12\x19\n\x11timestamp_unix_ms\x18\x03 \x01(\x03\x12\x0f\n\x07voltage\x18\x04 \x01(\x01\x12\x0f\n\x07\x63urrent\x18\x05 \x01(\x01\x12\x14\n\x0c\x61\x63tive_power\x18\x06 \x01(\x01\x12\x0e\n\x06\x65nergy\x18\x07 \x01(\x01\x12\x11\n\tfrequency\x18\x08 \x01(\x01\x12\x14\n\x0cpower_factor\x18\t \x01(\x01\"D\n\x03\x41\x63k\x12\x0f\n\x07success\x18\x01 \x01(\x08\x12\x0f\n\x07message\x18\x02 \x01(\t\x12\x1b\n\x13received_at_unix_ms\x18\x03 \x01(\x03\"L\n\x0c\x42\x61tchSummary\x12\x10\n\x08received\x18\x01 \x01(\x05\x12\x10\n\x08rejected\x18\x02 \x01(\x05\x12\x18\n\x10\x61vg_active_power\x18\x03 \x01(\x01\"%\n\x10SubscribeRequest\x12\x11\n\tdevice_id\x18\x01 \x01(\t\"6\n\x12GetReadingsRequest\x12\x11\n\tdevice_id\x18\x01 \x01(\t\x12\r\n\x05limit\x18\x02 \x01(\x05\"@\n\x13GetReadingsResponse\x12)\n\x08readings\x18\x01 \x03(\x0b\x32\x17.pzem004t.ReadingReport2\xde\x02\n\x0f\x44\x65viceTelemetry\x12\x37\n\rReportReading\x12\x17.pzem004t.ReadingReport\x1a\r.pzem004t.Ack\x12\x43\n\x0eReportReadings\x12\x17.pzem004t.ReadingReport\x1a\x16.pzem004t.BatchSummary(\x01\x12\x42\n\tSubscribe\x12\x1a.pzem004t.SubscribeRequest\x1a\x17.pzem004t.ReadingReport0\x01\x12=\n\x0fStreamTelemetry\x12\x17.pzem004t.ReadingReport\x1a\r.pzem004t.Ack(\x01\x30\x01\x12J\n\x0bGetReadings\x12\x1c.pzem004t.GetReadingsRequest\x1a\x1d.pzem004t.GetReadingsResponseb\x06proto3')
 
 _globals = globals()
 _builder.BuildMessageAndEnumDescriptors(DESCRIPTOR, _globals)
@@ -39,6 +39,10 @@ if not _descriptor._USE_C_DESCRIPTORS:
   _globals['_BATCHSUMMARY']._serialized_end=391
   _globals['_SUBSCRIBEREQUEST']._serialized_start=393
   _globals['_SUBSCRIBEREQUEST']._serialized_end=430
-  _globals['_DEVICETELEMETRY']._serialized_start=433
-  _globals['_DEVICETELEMETRY']._serialized_end=707
+  _globals['_GETREADINGSREQUEST']._serialized_start=432
+  _globals['_GETREADINGSREQUEST']._serialized_end=486
+  _globals['_GETREADINGSRESPONSE']._serialized_start=488
+  _globals['_GETREADINGSRESPONSE']._serialized_end=552
+  _globals['_DEVICETELEMETRY']._serialized_start=555
+  _globals['_DEVICETELEMETRY']._serialized_end=905
 # @@protoc_insertion_point(module_scope)

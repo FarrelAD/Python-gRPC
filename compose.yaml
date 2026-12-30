@@ -15,6 +15,8 @@ services:
     depends_on:
       mqtt-broker:
         condition: service_healthy
+      postgres:
+        condition: service_healthy
     healthcheck:
       test:
         [
@@ -31,6 +33,7 @@ services:
       - LOG_LEVEL=${LOG_LEVEL:-INFO}
       - MQTT_BROKER_HOST=broker.internal
       - MQTT_BROKER_PORT=1883
+      - DATABASE_URL=postgresql://${POSTGRES_USER:-telemetry}:${POSTGRES_PASSWORD:-telemetry}@postgres.internal:5432/${POSTGRES_DB:-telemetry}
     networks:
       cloud-tier:
         aliases:
@@ -125,6 +128,33 @@ services:
       edge-tier:
     restart: unless-stopped
 
+  # -------------------------------------------------------------
+  # Persistence Tier (PostgreSQL 18)
+  # -------------------------------------------------------------
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-telemetry}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-telemetry}
+      POSTGRES_DB: ${POSTGRES_DB:-telemetry}
+    volumes:
+      - postgres_data:/var/lib/postgresql
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "pg_isready -U ${POSTGRES_USER:-telemetry} -d ${POSTGRES_DB:-telemetry}",
+        ]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+      start_period: 10s
+    networks:
+      cloud-tier:
+        aliases:
+          - postgres.internal
+    restart: unless-stopped
+
 networks:
   cloud-tier:
     name: cloud-tier-network
@@ -132,3 +162,6 @@ networks:
   edge-tier:
     name: edge-tier-network
     driver: bridge
+
+volumes:
+  postgres_data:

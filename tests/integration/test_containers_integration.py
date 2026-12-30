@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import asyncio
+import sys
 import time
 
 import grpc
 import httpx
 import pytest
+from testcontainers.community.postgres import PostgresContainer
 from testcontainers.compose import DockerCompose
 from testcontainers.core.container import DockerContainer
 from testcontainers.core.wait_strategies import LogMessageWaitStrategy
@@ -15,6 +17,7 @@ from testcontainers.core.wait_strategies import LogMessageWaitStrategy
 from python_grpc.apps.collector.mqtt_consumer import CollectorMQTTConsumer
 from python_grpc.apps.collector.servicer import DeviceTelemetryServicer
 from python_grpc.apps.mqtt_sensor_node.app import run_sensor_node
+from python_grpc.core.storage import PostgresTelemetryRepository
 from python_grpc.proto import pzem_004t_pb2, pzem_004t_pb2_grpc
 
 pytestmark = pytest.mark.integration
@@ -147,3 +150,62 @@ def test_compose_stack_end_to_end() -> None:
         assert batch_resp.status_code == 200
         assert batch_resp.json()["received"] == 2
         assert batch_resp.json()["rejected"] == 0
+
+        history_resp = httpx.get(
+            f"{base_url}/api/telemetry",
+            params={"device_id": "TC-REST-01", "limit": 10},
+            timeout=5.0,
+        )
+        assert history_resp.status_code == 200
+        history = history_resp.json()
+        assert len(history) >= 3
+        assert all(item["device_id"] == "TC-REST-01" for item in history)
+
+
+def test_postgres_18_repository_persistence() -> None:
+    """Verify SQLAlchemy + psycopg persistence against a real PostgreSQL 18 container."""
+
+    async def _run(connection_url: str) -> None:
+        repo = PostgresTelemetryRepository(connection_url)
+        await repo.ensure_schema()
+        try:
+            assert await repo.ping() is True
+
+            r1 = pzem_004t_pb2.ReadingReport(
+                device_id="PG-DEV-01",
+                device_type="PZEM-004T",
+                timestamp_unix_ms=1700000001000,
+                voltage=230.1,
+                current=1.5,
+                active_power=345.15,
+                energy=1.0,
+                frequency=50.0,
+                power_factor=1.0,
+            )
+            r2 = pzem_004t_pb2.ReadingReport(
+                device_id="PG-DEV-02",
+                device_type="PZEM-004T",
+                timestamp_unix_ms=1700000002000,
+                voltage=231.0,
+                current=2.0,
+                active_power=462.0,
+                energy=1.5,
+                frequency=50.0,
+                power_factor=1.0,
+            )
+            await repo.save_reading(r1)
+            await repo.save_readings([r2])
+
+            all_rows = await repo.list_readings(limit=10)
+            assert len(all_rows) == 2
+            assert all_rows[0].device_id == "PG-DEV-02"
+
+            filtered = await repo.list_readings(device_id="PG-DEV-01", limit=10)
+            assert len(filtered) == 1
+            assert filtered[0].voltage == pytest.approx(230.1)
+        finally:
+            await repo.close()
+
+    with PostgresContainer("postgres:18-alpine") as pg:
+        loop_factory = asyncio.SelectorEventLoop if sys.platform == "win32" else None
+        asyncio.run(_run(pg.get_connection_url()), loop_factory=loop_factory)

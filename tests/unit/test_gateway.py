@@ -154,3 +154,9 @@ async def test_gateway_batch_post(
     assert data["received"] == 3
     assert data["rejected"] == 0
     assert len(servicer.readings) == 3
+
+    history_resp = await client.get("/api/telemetry", params={"limit": 10})
+    assert history_resp.status_code == 200
+    history = history_resp.json()
+    assert len(history) == 3
+    assert history[0]["device_id"] == "REST-DEVICE-2"

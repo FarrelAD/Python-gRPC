@@ -54,6 +54,11 @@ class DeviceTelemetryStub:
                 request_serializer=python__grpc_dot_proto_dot_pzem__004t__pb2.ReadingReport.SerializeToString,
                 response_deserializer=python__grpc_dot_proto_dot_pzem__004t__pb2.Ack.FromString,
                 _registered_method=True)
+        self.GetReadings = channel.unary_unary(
+                '/pzem004t.DeviceTelemetry/GetReadings',
+                request_serializer=python__grpc_dot_proto_dot_pzem__004t__pb2.GetReadingsRequest.SerializeToString,
+                response_deserializer=python__grpc_dot_proto_dot_pzem__004t__pb2.GetReadingsResponse.FromString,
+                _registered_method=True)
 
 
 class DeviceTelemetryServicer:
@@ -83,6 +88,12 @@ class DeviceTelemetryServicer:
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
+    def GetReadings(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
 
 def add_DeviceTelemetryServicer_to_server(servicer, server):
     rpc_method_handlers = {
@@ -105,6 +116,11 @@ def add_DeviceTelemetryServicer_to_server(servicer, server):
                     servicer.StreamTelemetry,
                     request_deserializer=python__grpc_dot_proto_dot_pzem__004t__pb2.ReadingReport.FromString,
                     response_serializer=python__grpc_dot_proto_dot_pzem__004t__pb2.Ack.SerializeToString,
+            ),
+            'GetReadings': grpc.unary_unary_rpc_method_handler(
+                    servicer.GetReadings,
+                    request_deserializer=python__grpc_dot_proto_dot_pzem__004t__pb2.GetReadingsRequest.FromString,
+                    response_serializer=python__grpc_dot_proto_dot_pzem__004t__pb2.GetReadingsResponse.SerializeToString,
             ),
     }
     generic_handler = grpc.method_handlers_generic_handler(
@@ -215,6 +231,33 @@ class DeviceTelemetry:
             '/pzem004t.DeviceTelemetry/StreamTelemetry',
             python__grpc_dot_proto_dot_pzem__004t__pb2.ReadingReport.SerializeToString,
             python__grpc_dot_proto_dot_pzem__004t__pb2.Ack.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def GetReadings(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/pzem004t.DeviceTelemetry/GetReadings',
+            python__grpc_dot_proto_dot_pzem__004t__pb2.GetReadingsRequest.SerializeToString,
+            python__grpc_dot_proto_dot_pzem__004t__pb2.GetReadingsResponse.FromString,
             options,
             channel_credentials,
             insecure,

@@ -6,6 +6,7 @@ PZEM-004T readings into the collector servicer and its pub/sub broadcast hub.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 from collections.abc import Callable
@@ -28,12 +29,14 @@ class CollectorMQTTConsumer:
         broker_port: int = 1883,
         topic: str = "devices/+/telemetry",
         on_status_change: Callable[[bool], None] | None = None,
+        loop: asyncio.AbstractEventLoop | None = None,
     ) -> None:
         self.servicer = servicer
         self.broker_host = broker_host
         self.broker_port = broker_port
         self.topic = topic
         self.on_status_change = on_status_change
+        self._loop = loop
         self.is_connected: bool = False
         self._client: mqtt.Client | None = None
 
@@ -97,7 +100,14 @@ class CollectorMQTTConsumer:
                     frequency=float(payload.get("frequency", 50.0)),
                     power_factor=float(payload.get("power_factor", 1.0)),
                 )
-                ack = self.servicer.ingest_reading(reading)
+                if self._loop is not None and self._loop.is_running():
+                    future = asyncio.run_coroutine_threadsafe(
+                        self.servicer.ingest_reading_async(reading),
+                        self._loop,
+                    )
+                    ack = future.result(timeout=5.0)
+                else:
+                    ack = self.servicer.ingest_reading(reading)
                 logger.debug("MQTT reading ingested: %s", ack.message)
             except (json.JSONDecodeError, KeyError, ValueError) as err:
                 logger.warning("Failed to parse MQTT message payload: %s", err)

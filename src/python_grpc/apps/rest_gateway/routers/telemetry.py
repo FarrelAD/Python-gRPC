@@ -21,6 +21,39 @@ from python_grpc.proto import pzem_004t_pb2
 router = APIRouter(prefix="/api/telemetry", tags=["Telemetry"])
 
 
+@router.get("")
+async def list_readings(
+    stub: TelemetryStubDep,
+    device_id: Annotated[str | None, Query()] = None,
+    limit: Annotated[int, Query(ge=1, le=500)] = 50,
+) -> list[ReadingPayload]:
+    """Query persisted telemetry readings from the gRPC collector."""
+    request = pzem_004t_pb2.GetReadingsRequest(
+        device_id=device_id or "",
+        limit=limit,
+    )
+    try:
+        response = await stub.GetReadings(request, timeout=5.0)
+        return [
+            ReadingPayload(
+                device_id=r.device_id,
+                device_type=r.device_type,
+                timestamp_unix_ms=r.timestamp_unix_ms,
+                voltage=r.voltage,
+                current=r.current,
+                active_power=r.active_power,
+                energy=r.energy,
+                frequency=r.frequency,
+                power_factor=r.power_factor,
+            )
+            for r in response.readings
+        ]
+    except grpc.RpcError as exc:
+        raise HTTPException(
+            status_code=502, detail=f"gRPC call failed: {exc.details()}"
+        ) from exc
+
+
 @router.post("")
 async def report_reading(
     payload: ReadingPayload,

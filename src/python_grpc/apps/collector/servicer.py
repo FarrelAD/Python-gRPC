@@ -20,6 +20,10 @@ from typing import override
 
 import grpc
 
+from python_grpc.core.storage import (
+    InMemoryTelemetryRepository,
+    TelemetryRepository,
+)
 from python_grpc.proto import pzem_004t_pb2, pzem_004t_pb2_grpc
 
 logger = logging.getLogger(__name__)
@@ -56,8 +60,10 @@ class DeviceTelemetryServicer(pzem_004t_pb2_grpc.DeviceTelemetryServicer):
     reporting edge devices.
     """
 
-    def __init__(self) -> None:
-        self._readings: list[pzem_004t_pb2.ReadingReport] = []
+    def __init__(self, repository: TelemetryRepository | None = None) -> None:
+        self._repository: TelemetryRepository = (
+            repository if repository is not None else InMemoryTelemetryRepository()
+        )
         # Pub/Sub registry: device_id -> set of active subscriber asyncio.Queues
         self._subscribers: dict[
             str, set[asyncio.Queue[pzem_004t_pb2.ReadingReport]]
@@ -65,7 +71,9 @@ class DeviceTelemetryServicer(pzem_004t_pb2_grpc.DeviceTelemetryServicer):
 
     @property
     def readings(self) -> list[pzem_004t_pb2.ReadingReport]:
-        return self._readings
+        if isinstance(self._repository, InMemoryTelemetryRepository):
+            return self._repository.readings
+        return []
 
     def _broadcast(self, report: pzem_004t_pb2.ReadingReport) -> None:
         """Distribute a live reading to all active subscribers for the device or wildcard."""
@@ -80,13 +88,17 @@ class DeviceTelemetryServicer(pzem_004t_pb2_grpc.DeviceTelemetryServicer):
                 )
 
     def ingest_reading(self, report: pzem_004t_pb2.ReadingReport) -> pzem_004t_pb2.Ack:
-        """Ingest a reading from an internal/embedded source (such as MQTT) and broadcast."""
+        """Ingest a reading synchronously (for in-memory/unit test callers) and broadcast."""
         if not _is_valid(report):
             logger.warning(
                 "Rejected invalid internal reading from %s", report.device_id
             )
             return _ack(False, f"rejected invalid reading from {report.device_id}")
-        self._readings.append(report)
+        if isinstance(self._repository, InMemoryTelemetryRepository):
+            self._repository.readings.append(report)
+            count = len(self._repository.readings)
+        else:
+            count = 0
         self._broadcast(report)
         logger.info(
             "Ingested reading device=%s v=%.1fV i=%.2fA p=%.1fW",
@@ -95,9 +107,27 @@ class DeviceTelemetryServicer(pzem_004t_pb2_grpc.DeviceTelemetryServicer):
             report.current,
             report.active_power,
         )
-        return _ack(
-            True, f"stored reading #{len(self._readings)} from {report.device_id}"
+        return _ack(True, f"stored reading #{count} from {report.device_id}")
+
+    async def ingest_reading_async(
+        self, report: pzem_004t_pb2.ReadingReport
+    ) -> pzem_004t_pb2.Ack:
+        """Ingest a reading asynchronously (persisting to repository) and broadcast."""
+        if not _is_valid(report):
+            logger.warning(
+                "Rejected invalid internal reading from %s", report.device_id
+            )
+            return _ack(False, f"rejected invalid reading from {report.device_id}")
+        stored_id = await self._repository.save_reading(report)
+        self._broadcast(report)
+        logger.info(
+            "Ingested reading device=%s v=%.1fV i=%.2fA p=%.1fW",
+            report.device_id,
+            report.voltage,
+            report.current,
+            report.active_power,
         )
+        return _ack(True, f"stored reading #{stored_id} from {report.device_id}")
 
     @override
     async def ReportReading(
@@ -109,7 +139,7 @@ class DeviceTelemetryServicer(pzem_004t_pb2_grpc.DeviceTelemetryServicer):
     ) -> pzem_004t_pb2.Ack:
         if not _is_valid(request):
             return _ack(False, f"rejected invalid reading from {request.device_id}")
-        self._readings.append(request)
+        stored_id = await self._repository.save_reading(request)
         self._broadcast(request)
         logger.info(
             "ReportReading device=%s v=%.1fV i=%.2fA p=%.1fW",
@@ -118,9 +148,7 @@ class DeviceTelemetryServicer(pzem_004t_pb2_grpc.DeviceTelemetryServicer):
             request.current,
             request.active_power,
         )
-        return _ack(
-            True, f"stored reading #{len(self._readings)} from {request.device_id}"
-        )
+        return _ack(True, f"stored reading #{stored_id} from {request.device_id}")
 
     @override
     async def ReportReadings(
@@ -130,17 +158,22 @@ class DeviceTelemetryServicer(pzem_004t_pb2_grpc.DeviceTelemetryServicer):
             pzem_004t_pb2.ReadingReport, pzem_004t_pb2.BatchSummary
         ],
     ) -> pzem_004t_pb2.BatchSummary:
-        received = 0
+        valid_reports: list[pzem_004t_pb2.ReadingReport] = []
         rejected = 0
         total_power = 0.0
         async for report in request_iterator:
             if _is_valid(report):
-                self._readings.append(report)
-                self._broadcast(report)
-                received += 1
+                valid_reports.append(report)
                 total_power += report.active_power
             else:
                 rejected += 1
+
+        if valid_reports:
+            await self._repository.save_readings(valid_reports)
+            for report in valid_reports:
+                self._broadcast(report)
+
+        received = len(valid_reports)
         summary = pzem_004t_pb2.BatchSummary(
             received=received,
             rejected=rejected,
@@ -189,8 +222,23 @@ class DeviceTelemetryServicer(pzem_004t_pb2_grpc.DeviceTelemetryServicer):
     ) -> AsyncIterator[pzem_004t_pb2.Ack]:
         async for report in request_iterator:
             if _is_valid(report):
-                self._readings.append(report)
+                stored_id = await self._repository.save_reading(report)
                 self._broadcast(report)
-                yield _ack(True, f"stored reading from {report.device_id}")
+                yield _ack(True, f"stored reading #{stored_id} from {report.device_id}")
             else:
                 yield _ack(False, f"rejected invalid reading from {report.device_id}")
+
+    @override
+    async def GetReadings(
+        self,
+        request: pzem_004t_pb2.GetReadingsRequest,
+        context: grpc.aio.ServicerContext[
+            pzem_004t_pb2.GetReadingsRequest, pzem_004t_pb2.GetReadingsResponse
+        ],
+    ) -> pzem_004t_pb2.GetReadingsResponse:
+        limit = request.limit if request.limit > 0 else 50
+        device_id = request.device_id or None
+        readings = await self._repository.list_readings(
+            device_id=device_id, limit=limit
+        )
+        return pzem_004t_pb2.GetReadingsResponse(readings=readings)
