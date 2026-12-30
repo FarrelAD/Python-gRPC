@@ -218,3 +218,8 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Generated gRPC / Protobuf stubs
+src/python_grpc/proto/*_pb2.py
+src/python_grpc/proto/*_pb2.pyi
+src/python_grpc/proto/*_pb2_grpc.py

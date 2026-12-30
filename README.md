@@ -112,6 +112,7 @@ docker-compose.yml             # multi-network orchestration with Mosquitto MQTT
 
 ```bash
 poetry install
+poetry run python scripts/gen_proto.py
 ```
 
 ## Running the Applications

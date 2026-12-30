@@ -39,10 +39,8 @@ jobs:
         if: steps.cached-poetry-dependencies.outputs.cache-hit != 'true'
         run: poetry install --no-interaction --all-groups
 
-      - name: Verify Protobuf stub freshness (no uncommitted diffs)
-        run: |
-          poetry run python scripts/gen_proto.py
-          git diff --exit-code || (echo "Error: Generated protobuf stubs are out of sync with pzem_004t.proto. Run scripts/gen_proto.py and commit." && exit 1)
+      - name: Generate Protobuf stubs
+        run: poetry run python scripts/gen_proto.py
 
       - name: Run Ruff linter
         run: poetry run ruff check .
