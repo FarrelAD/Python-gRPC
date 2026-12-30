@@ -2,48 +2,66 @@
 
 from __future__ import annotations
 
-from collections.abc import AsyncGenerator
-from contextlib import asynccontextmanager
+import argparse
+import logging
+import os
 
-import grpc
+import uvicorn
 from fastapi import FastAPI
 
-from python_grpc.apps.rest_gateway.config import GRPC_TARGET
-from python_grpc.apps.rest_gateway.dependencies import GatewayState, state
+from python_grpc.apps.rest_gateway.config import settings
 from python_grpc.apps.rest_gateway.routers import health_router, telemetry_router
-from python_grpc.core.common.config import DEFAULT_GRPC_CHANNEL_OPTIONS
-from python_grpc.core.common.interceptors import RequestIdClientInterceptor
-from python_grpc.proto import pzem_004t_pb2_grpc
+
+logger = logging.getLogger("rest_gateway")
+
+app = FastAPI(
+    title="PZEM-004t REST-to-gRPC Gateway",
+    description="Demonstrates REST API consumers communicating with internal gRPC microservices.",
+    version="1.0.0",
+)
+app.include_router(health_router)
+app.include_router(telemetry_router)
 
 
-@asynccontextmanager
-async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
-    # Initialize gRPC channel on startup
-    state.channel = grpc.aio.insecure_channel(
-        GRPC_TARGET,
-        options=DEFAULT_GRPC_CHANNEL_OPTIONS,
-        interceptors=[RequestIdClientInterceptor(client_version="gateway-1.0")],
+def main() -> None:
+    parser = argparse.ArgumentParser(
+        description="PZEM-004t REST-to-gRPC Gateway Service"
     )
-    state.stub = pzem_004t_pb2_grpc.DeviceTelemetryStub(state.channel)
-    yield
-    # Close channel on shutdown
-    if state.channel is not None:
-        await state.channel.close()
-
-
-def create_app() -> FastAPI:
-    """Factory creating and configuring the FastAPI Gateway application."""
-    application = FastAPI(
-        title="PZEM-004t REST-to-gRPC Gateway",
-        description="Demonstrates REST API consumers communicating with internal gRPC microservices.",
-        version="1.0.0",
-        lifespan=lifespan,
+    parser.add_argument("--host", default=settings.gateway_host, help="Host to bind")
+    parser.add_argument(
+        "--port", type=int, default=settings.gateway_port, help="Port to bind"
     )
-    application.include_router(health_router)
-    application.include_router(telemetry_router)
-    return application
+    parser.add_argument(
+        "--grpc-target",
+        default=settings.grpc_target,
+        help="Target gRPC server",
+    )
+    parser.add_argument(
+        "--log-level",
+        default=settings.log_level,
+        choices=["DEBUG", "INFO", "WARNING", "ERROR"],
+        help="Logging level",
+    )
+    args = parser.parse_args()
+
+    logging.basicConfig(
+        level=getattr(logging, args.log_level),
+        format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
+    )
+    os.environ["GRPC_TARGET"] = args.grpc_target
+    logger.info(
+        "Starting REST-to-gRPC Gateway on http://%s:%d -> gRPC %s",
+        args.host,
+        args.port,
+        args.grpc_target,
+    )
+    uvicorn.run(
+        "python_grpc.apps.rest_gateway.app:app",
+        host=args.host,
+        port=args.port,
+        log_level=args.log_level.lower(),
+        reload=False,
+    )
 
 
-app = create_app()
-
-__all__ = ["GatewayState", "app", "create_app", "lifespan", "state"]
+__all__ = ["app", "main"]

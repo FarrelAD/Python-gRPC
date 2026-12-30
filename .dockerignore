@@ -1,0 +1,56 @@
+# Version control
+.git/
+.gitignore
+
+# CI/CD & agent tooling
+.github/
+.agents/
+skills-lock.json
+
+# IDE and editor files
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# Documentation
+*.md
+LICENSE
+docs/
+
+# Docker files (avoid recursive inclusion)
+Dockerfile*
+compose*.yaml
+docker-compose*.yml
+docker-compose*.yaml
+.dockerignore
+
+# Environment and secrets
+.env
+.env.*
+*.pem
+*.key
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+venv/
+*.egg-info/
+dist/
+build/
+
+# Test and coverage
+tests/
+coverage/
+.coverage
+htmlcov/
+.pytest_cache/
+.ruff_cache/
+.tox/
+
+# OS files
+.DS_Store
+Thumbs.db

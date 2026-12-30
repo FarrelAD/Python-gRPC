@@ -1,0 +1,37 @@
+exclude: ^\.agents/
+
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v5.0.0
+    hooks:
+      - id: check-yaml
+        args: [--unsafe]
+      - id: check-toml
+      - id: check-merge-conflict
+      - id: check-added-large-files
+      - id: detect-private-key
+      - id: end-of-file-fixer
+      - id: trailing-whitespace
+
+  - repo: local
+    hooks:
+      - id: ruff-check
+        name: ruff check
+        entry: poetry run ruff check --fix
+        language: system
+        types: [python]
+        files: ^(src|tests|scripts|migrations)/
+
+      - id: ruff-format
+        name: ruff format
+        entry: poetry run ruff format
+        language: system
+        types: [python]
+        files: ^(src|tests|scripts|migrations)/
+
+      - id: pyrefly
+        name: pyrefly check
+        entry: poetry run pyrefly check
+        language: system
+        types: [python]
+        pass_filenames: false

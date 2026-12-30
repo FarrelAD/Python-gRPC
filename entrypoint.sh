@@ -15,6 +15,7 @@ show_help() {
     echo "  collector        Run central gRPC collector & embedded MQTT consumer"
     echo "  gateway          Run FastAPI REST-to-gRPC gateway"
     echo "  sensor-node      Run simulated MQTT sensor node (ESP32 PZEM-004T)"
+    echo "  migrate          Run Alembic database migrations (upgrade head)"
     echo "  help             Show this help message"
     echo ""
     echo "Examples:"
@@ -36,6 +37,10 @@ case "$1" in
     sensor-node|mqtt-sensor-node)
         shift
         exec python -m python_grpc.apps.mqtt_sensor_node "$@"
+        ;;
+    migrate)
+        shift
+        exec python -m alembic upgrade head "$@"
         ;;
     help|--help|-h)
         show_help

@@ -1,9 +1,22 @@
 """Configuration settings for the REST-to-gRPC Gateway service."""
 
-from __future__ import annotations
+from pydantic import Field
+from pydantic_settings import BaseSettings, SettingsConfigDict
 
-import os
 
-GRPC_TARGET: str = os.getenv("GRPC_TARGET", "localhost:50051")
-GATEWAY_HOST: str = os.getenv("GATEWAY_HOST", "0.0.0.0")
-GATEWAY_PORT: int = int(os.getenv("GATEWAY_PORT", "8000"))
+class GatewaySettings(BaseSettings):
+    """Environment-backed settings for the FastAPI REST Gateway service."""
+
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
+
+    grpc_target: str = "localhost:50051"
+    gateway_host: str = "0.0.0.0"
+    gateway_port: int = Field(default=8000, ge=1, le=65535)
+    log_level: str = "INFO"
+
+
+settings = GatewaySettings()

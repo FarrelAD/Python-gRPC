@@ -1,0 +1,96 @@
+{
+  "skills": {
+    "docker-agent-config": {
+      "commit": "80c327c9d2303393b0604aa04a61bfe84bb0e739",
+      "computedHash": "19abb44f95549b10093ae2427af645882b4d44ff200e2c2f027e8f9bfb954574",
+      "skillPath": "skills/docker-agent-config/SKILL.md",
+      "source": "docker/skills",
+      "sourceType": "github"
+    },
+    "docker-agent-deploy": {
+      "commit": "80c327c9d2303393b0604aa04a61bfe84bb0e739",
+      "computedHash": "46ac68576d29f96b569f1b8725174296d2c906d16ce410b6fa1b2d7396e1ac65",
+      "skillPath": "skills/docker-agent-deploy/SKILL.md",
+      "source": "docker/skills",
+      "sourceType": "github"
+    },
+    "docker-agent-run": {
+      "commit": "80c327c9d2303393b0604aa04a61bfe84bb0e739",
+      "computedHash": "f05f6c8b02a4ee4915e15c5eb2b4e28063bc1a45b9b42409c89c5efa90afedcf",
+      "skillPath": "skills/docker-agent-run/SKILL.md",
+      "source": "docker/skills",
+      "sourceType": "github"
+    },
+    "docker-build-strategies": {
+      "commit": "80c327c9d2303393b0604aa04a61bfe84bb0e739",
+      "computedHash": "0b6b2ea39f0899c4f45aaf79f2e37c33fd54ae57d0529f2b0c1a7bf0ae799ccb",
+      "skillPath": "skills/docker-build-strategies/SKILL.md",
+      "source": "docker/skills",
+      "sourceType": "github"
+    },
+    "docker-compose-patterns": {
+      "commit": "80c327c9d2303393b0604aa04a61bfe84bb0e739",
+      "computedHash": "9cf1a77802ad89ca8f63c644663dd9fd14746ddec24d3c95bd289649dda2bf96",
+      "skillPath": "skills/docker-compose-patterns/SKILL.md",
+      "source": "docker/skills",
+      "sourceType": "github"
+    },
+    "docker-destructive-guardrails": {
+      "commit": "80c327c9d2303393b0604aa04a61bfe84bb0e739",
+      "computedHash": "a13b6f5eac525d03beb9c7bb407f4193f2c3b13db8e4e45b7c0f088e576fb42b",
+      "skillPath": "skills/docker-destructive-guardrails/SKILL.md",
+      "source": "docker/skills",
+      "sourceType": "github"
+    },
+    "docker-docs": {
+      "commit": "80c327c9d2303393b0604aa04a61bfe84bb0e739",
+      "computedHash": "5d42c91f5e5f617be98713ffde65efd68c3a14bf1f39166c8d8e5369d1d3d80a",
+      "skillPath": "skills/docker-docs/SKILL.md",
+      "source": "docker/skills",
+      "sourceType": "github"
+    },
+    "docker-project-foundations": {
+      "commit": "80c327c9d2303393b0604aa04a61bfe84bb0e739",
+      "computedHash": "f4df8613520ba071fcbff60b7ca5e829d2d9d26424125738e1611a6425c85f53",
+      "skillPath": "skills/docker-project-foundations/SKILL.md",
+      "source": "docker/skills",
+      "sourceType": "github"
+    },
+    "docker-sandboxes-kits": {
+      "commit": "80c327c9d2303393b0604aa04a61bfe84bb0e739",
+      "computedHash": "d0985a1370ea8fc9aee5a992cd9830579912a9aa666a2dcbbc0e3abc859fa33b",
+      "skillPath": "skills/docker-sandboxes-kits/SKILL.md",
+      "source": "docker/skills",
+      "sourceType": "github"
+    },
+    "docker-sandboxes-lifecycle": {
+      "commit": "80c327c9d2303393b0604aa04a61bfe84bb0e739",
+      "computedHash": "246743e5c40478876dd6a6203d619f5244d81555e4ff54ce7be3b5d97daa10d3",
+      "skillPath": "skills/docker-sandboxes-lifecycle/SKILL.md",
+      "source": "docker/skills",
+      "sourceType": "github"
+    },
+    "docker-sandboxes-network-credentials": {
+      "commit": "80c327c9d2303393b0604aa04a61bfe84bb0e739",
+      "computedHash": "bc156eb85b981f4dfd39eac5ff2bed42f5916e20423808502ccda3463def41ad",
+      "skillPath": "skills/docker-sandboxes-network-credentials/SKILL.md",
+      "source": "docker/skills",
+      "sourceType": "github"
+    },
+    "fastapi": {
+      "commit": "3428bf27afdee35f550b862cd37d563d25000fbd",
+      "computedHash": "444555d7e48d591b31a658d8eab3037ca80653973de7b21c542e8eb6e8ca7aa5",
+      "skillPath": "fastapi/.agents/skills/fastapi/SKILL.md",
+      "source": "fastapi/fastapi",
+      "sourceType": "github"
+    },
+    "pydantic": {
+      "commit": "5ca2e95979394b2cc27e3d72bbac37e1f746327e",
+      "computedHash": "434540e43897b5ad8db567d7a77bd71ec0522e10134aaa23941050ca7ff7e1e7",
+      "skillPath": "skills/pydantic/SKILL.md",
+      "source": "pydantic/skills",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}

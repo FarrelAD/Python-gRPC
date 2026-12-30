@@ -1,47 +1,62 @@
+# syntax=docker/dockerfile:1
+
+# Global build arguments
+ARG PYTHON_VERSION=3.14
+ARG SERVICE_EXTRAS="collector gateway sensor"
+
 # =============================================================
 # Stage 1: Build & Dependency Resolution Stage
 # =============================================================
-FROM python:3.13-slim AS builder
+FROM python:${PYTHON_VERSION}-slim AS builder
 
 WORKDIR /build
 
-# Install build dependencies
-RUN apt-get update && apt-get install -y --no-install-recommends \
+# Install build dependencies using BuildKit cache mounts
+RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
+    --mount=type=cache,target=/var/lib/apt,sharing=locked \
+    apt-get update && apt-get install -y --no-install-recommends \
     curl \
-    build-essential \
-    && rm -rf /var/lib/apt/lists/*
+    build-essential
 
-# Install poetry
-RUN pip install --no-cache-dir poetry
+# Install poetry using BuildKit pip cache
+RUN --mount=type=cache,target=/root/.cache/pip \
+    pip install poetry
 
-# Copy dependency manifests
-COPY pyproject.toml poetry.lock* README.md /build/
+# Bind-mount dependency manifests and install only the requested service extras
+ARG SERVICE_EXTRAS
+RUN --mount=type=bind,source=pyproject.toml,target=pyproject.toml \
+    --mount=type=bind,source=poetry.lock,target=poetry.lock \
+    --mount=type=cache,target=/root/.cache/pypoetry \
+    poetry config virtualenvs.in-project true \
+    && poetry install --only main --extras "${SERVICE_EXTRAS}" --no-interaction --no-ansi --no-root
 
-# Create a standalone virtual environment in /build/.venv
-RUN poetry config virtualenvs.in-project true \
-    && poetry install --only main --no-interaction --no-ansi --no-root
+# Generate protobuf stubs in an isolated venv so grpcio-tools stays out of runtime .venv
+RUN --mount=type=cache,target=/root/.cache/pip \
+    python -m venv /tmp/proto-venv \
+    && /tmp/proto-venv/bin/pip install grpcio-tools
 
 COPY scripts/gen_proto.py /build/scripts/gen_proto.py
 COPY src /build/src
-RUN poetry run python scripts/gen_proto.py
+RUN /tmp/proto-venv/bin/python scripts/gen_proto.py
 
 # =============================================================
 # Stage 2: Final Lean Production Runtime Stage
 # =============================================================
-FROM python:3.13-slim AS runtime
+FROM python:${PYTHON_VERSION}-slim AS runtime
 
 WORKDIR /app
 
-# Create a non-root application user for container security
-RUN groupadd -r appuser && useradd -r -g appuser -d /app -s /sbin/nologin appuser
+# Create a non-root application user with explicit UID/GID before copying files
+RUN groupadd --system --gid 1001 appgroup \
+    && useradd --system --uid 1001 --gid appgroup --home-dir /app --shell /sbin/nologin appuser
 
-# Copy virtual environment from builder stage
-COPY --from=builder /build/.venv /app/.venv
-
-# Copy application source code and entrypoint script
-COPY --from=builder /build/src /app/src
-COPY entrypoint.sh /app/entrypoint.sh
-RUN chmod +x /app/entrypoint.sh
+# Copy virtual environment, generated source, and entrypoint with --link and numeric --chown
+# to avoid duplicating layers for ownership/permission changes
+COPY --from=builder --link --chown=1001:1001 /build/.venv /app/.venv
+COPY --from=builder --link --chown=1001:1001 /build/src /app/src
+COPY --link --chown=1001:1001 alembic.ini /app/alembic.ini
+COPY --link --chown=1001:1001 migrations /app/migrations
+COPY --link --chown=1001:1001 --chmod=755 entrypoint.sh /app/entrypoint.sh
 
 # Set environment variables
 ENV PATH="/app/.venv/bin:$PATH" \
@@ -49,12 +64,11 @@ ENV PATH="/app/.venv/bin:$PATH" \
     PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1
 
-# Change file ownership to non-root user
-RUN chown -R appuser:appuser /app
-
 USER appuser
 
 EXPOSE 50051 8000
+
+LABEL org.opencontainers.image.source="https://github.com/farrel-apeiron/Python-gRPC"
 
 ENTRYPOINT ["/app/entrypoint.sh"]
 CMD ["help"]

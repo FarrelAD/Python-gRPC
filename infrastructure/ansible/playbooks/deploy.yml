@@ -1,0 +1,51 @@
+---
+- name: Deploy Python-gRPC production stack to VPS
+  hosts: vps
+  become: false
+
+  vars:
+    repo_root: "{{ playbook_dir }}/../../.."
+
+  tasks:
+    - name: Ensure deployment directory exists
+      ansible.builtin.file:
+        path: "{{ deploy_path }}"
+        state: directory
+        mode: "0755"
+
+    - name: Copy Compose and Caddy configuration files
+      ansible.builtin.copy:
+        src: "{{ repo_root }}/{{ item }}"
+        dest: "{{ deploy_path }}/{{ item }}"
+        mode: "0644"
+      loop:
+        - compose.yaml
+        - compose.prod.yaml
+        - Caddyfile
+
+    - name: Render .env configuration file
+      ansible.builtin.template:
+        src: ../templates/env.j2
+        dest: "{{ deploy_path }}/.env"
+        mode: "0600"
+
+    - name: Pull latest container images
+      ansible.builtin.command:
+        cmd: docker compose -f compose.yaml -f compose.prod.yaml pull
+        chdir: "{{ deploy_path }}"
+      changed_when: true
+
+    - name: Start production services
+      ansible.builtin.command:
+        cmd: docker compose -f compose.yaml -f compose.prod.yaml up -d --remove-orphans
+        chdir: "{{ deploy_path }}"
+      changed_when: true
+
+    - name: Verify REST Gateway readiness endpoint
+      ansible.builtin.uri:
+        url: http://127.0.0.1:8000/health/ready
+        status_code: 200
+      register: health_result
+      retries: 12
+      delay: 5
+      until: health_result.status == 200

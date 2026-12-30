@@ -99,20 +99,22 @@ tests/
   test_gateway.py              # FastAPI REST-to-gRPC gateway integration tests
   test_mqtt_pipeline.py        # Embedded MQTT ingestion & gRPC live streaming tests
 Dockerfile                     # multi-app container build
-docker-compose.yml             # multi-network orchestration with Mosquitto MQTT broker
+docker-compose.yml             # (or compose.yaml) multi-network orchestration with Mosquitto MQTT broker
 ```
 
 ## Requirements
 
-- Python >= 3.13
+- Python 3.14 (`>=3.14,<3.15`)
 - [Poetry](https://python-poetry.org/) (project is Poetry-managed)
 - Docker & Docker Compose (optional, for containerized run)
 
 ## Setup
 
 ```bash
-poetry install
+cp .env.example .env
+poetry install --all-extras
 poetry run python scripts/gen_proto.py
+poetry run pre-commit install
 ```
 
 ## Running the Applications
@@ -145,13 +147,18 @@ poetry run python -m python_grpc.apps.mqtt_sensor_node --broker-host localhost -
 ### Option B: Running with Docker Compose
 Spin up the entire microservice topology (Mosquitto MQTT broker, Collector with embedded MQTT, and REST Gateway):
 ```bash
-docker compose up --build
+# Include dev profile to also run the simulated mqtt-sensor-node
+docker compose --profile dev up --build
 ```
 
 ## Running Tests
 
 ```bash
+# Fast unit & in-process tests in tests/unit/ (default)
 poetry run pytest -v --cov=python_grpc
+
+# Docker container integration tests in tests/integration/ (requires Docker daemon)
+poetry run pytest -m integration -v
 ```
 
 Tests run 18 automated integration and unit tests covering:
@@ -161,6 +168,31 @@ Tests run 18 automated integration and unit tests covering:
 - Standard gRPC Health Checking (`grpc.health.v1`) & Interceptors ([`tests/test_health_and_interceptors.py`](tests/test_health_and_interceptors.py))
 - FastAPI REST-to-gRPC unary and batch forwarding ([`tests/test_gateway.py`](tests/test_gateway.py))
 - Simulated ESP32 MQTT pub/sub ingestion into gRPC Collector ([`tests/test_mqtt_pipeline.py`](tests/test_mqtt_pipeline.py))
+
+## Python 3.14 Testing & Docker Builds
+
+The project is pinned to **Python 3.14**.
+
+### 1. Automated Testing with Tox
+We use [Tox](https://tox.wiki/) to run isolated test suites against Python 3.14:
+```bash
+# Run tests against Python 3.14
+poetry run tox -e py314
+
+# Run linting or type checking via Tox
+poetry run tox -e lint
+poetry run tox -e typecheck
+```
+
+### 2. Docker Builds
+The container runtime defaults to Python 3.14:
+```bash
+# Default build (Python 3.14)
+docker build -t python-grpc:3.14 .
+
+# Or using Docker Compose:
+docker compose build
+```
 
 ## Code Formatting & Linting
 
@@ -192,10 +224,8 @@ The repository includes preconfigured GitHub Actions workflows in `.github/workf
 
 1. **Continuous Integration (`.github/workflows/ci.yml`)**:
    - Triggers on PRs and pushes to `main`.
-   - Runs Python 3.13 with Poetry dependency caching.
-   - Verifies Protobuf stub freshness (fails if generated code drifted from `pzem_004t.proto`).
-   - Runs strict Pyrefly type checking.
-   - Executes all 14 integration and unit tests.
+   - Runs linting (`ruff`), strict type checking (`pyrefly`), and Protobuf stub freshness checks on Python 3.14.
+   - Executes automated test suite on **Python 3.14**.
 
 2. **Manual Deployment to Target Server (`.github/workflows/deploy.yml`)**:
    - Strictly developer-triggered via GitHub Actions **"Run workflow"** (`workflow_dispatch`).
@@ -205,7 +235,7 @@ The repository includes preconfigured GitHub Actions workflows in `.github/workf
      - `deploy_tag`: Optional specific image tag or commit SHA.
    - **Job 1 (verify-tests)**: Runs strict type checks and the 14 automated tests (conditional).
    - **Job 2 (build-and-push)**: Builds multi-architecture images (`linux/amd64`, `linux/arm64`) and pushes to **GHCR** (`ghcr.io/farrelad/python-grpc`).
-   - **Job 3 (deploy-remote)**: Connects via SSH to the remote host, pulls pre-built images with `IMAGE_NAME=ghcr.io/farrelad/python-grpc docker compose pull`, performs a zero-downtime container recreation with `docker compose up -d`, and verifies service health with a live HTTP `/health` probe.
+   - **Job 3 (deploy-remote)**: Connects via SSH to the remote host, pulls pre-built images with `IMAGE_NAME=ghcr.io/farrelad/python-grpc docker compose pull`, performs a zero-downtime container recreation with `docker compose up -d`, and verifies service health with a live HTTP `/health/ready` probe.
 
 ### Target Server GitHub Secrets
 To deploy to a remote server, configure these in **Settings -> Secrets and variables -> Actions**:

@@ -6,19 +6,39 @@ authors = [
     {name = "Farrel Augusta Dinata",email = "farrel.apeiron@gmail.com"}
 ]
 readme = "README.md"
-requires-python = ">=3.13,<4.0"
+requires-python = ">=3.14,<3.15"
 dependencies = [
-    "fastapi (>=0.141.1,<0.142.0)",
+    "pydantic (>=2.10.0,<3.0.0)",
+    "pydantic-settings (>=2.0,<3.0)",
+]
+
+[project.optional-dependencies]
+collector = [
     "grpcio (>=1.86.1,<2.0.0)",
-    "grpcio-tools (>=1.86.1,<2.0.0)",
     "protobuf (>=7.37.1,<8.0.0)",
-    "uvicorn (>=0.52.4,<0.53.0)",
     "grpcio-health-checking (>=1.86.1,<2.0.0)",
     "paho-mqtt (>=2.2.0,<3.0.0)",
+    "sqlalchemy[asyncio] (>=2.0,<3.0)",
+    "psycopg[binary] (>=3.2,<4.0)",
+    "alembic (>=1.14,<2.0)",
+]
+gateway = [
+    "fastapi (>=0.141.1,<0.142.0)",
+    "uvicorn (>=0.52.4,<0.53.0)",
+    "grpcio (>=1.86.1,<2.0.0)",
+    "protobuf (>=7.37.1,<8.0.0)",
+    "grpcio-health-checking (>=1.86.1,<2.0.0)",
+]
+sensor = [
+    "paho-mqtt (>=2.2.0,<3.0.0)",
+    "protobuf (>=7.37.1,<8.0.0)",
 ]
 
 [tool.poetry]
 packages = [{include = "python_grpc", from = "src"}]
+
+[tool.fastapi]
+entrypoint = "python_grpc.apps.rest_gateway.app:app"
 
 [tool.pyrefly]
 preset = "strict"
@@ -45,11 +65,15 @@ dev = [
     "pytest (>=9.2.0,<10.0.0)",
     "pytest-asyncio (>=1.5.0,<2.0.0)",
     "pytest-cov (>=7.1.0,<8.0.0)",
-    "types-grpcio-health-checking (>=1.86.0.20261217,<2.0.0.0)"
+    "types-grpcio-health-checking (>=1.86.0.20261217,<2.0.0.0)",
+    "tox (>=4.24.1,<5.0.0)",
+    "testcontainers (>=4.16.0,<5.0.0)",
+    "grpcio-tools (>=1.86.1,<2.0.0)",
+    "pre-commit (>=4.7.0,<5.0.0)",
 ]
 
 [tool.ruff]
-target-version = "py313"
+target-version = "py314"
 line-length = 88
 extend-exclude = [
     "src/python_grpc/proto/*_pb2*.py",
@@ -79,4 +103,7 @@ minversion = "8.0"
 testpaths = ["tests"]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
-
+markers = [
+    "integration: Docker/Testcontainers integration tests (requires Docker daemon)",
+]
+addopts = "-m 'not integration'"

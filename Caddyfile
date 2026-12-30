@@ -1,0 +1,5 @@
+{$DOMAIN:localhost} {
+	reverse_proxy rest-gateway:8000 {
+		flush_interval -1
+	}
+}
