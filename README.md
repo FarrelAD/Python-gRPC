@@ -99,12 +99,12 @@ tests/
   test_gateway.py              # FastAPI REST-to-gRPC gateway integration tests
   test_mqtt_pipeline.py        # Embedded MQTT ingestion & gRPC live streaming tests
 Dockerfile                     # multi-app container build
-docker-compose.yml             # multi-network orchestration with Mosquitto MQTT broker
+docker-compose.yml             # (or compose.yaml) multi-network orchestration with Mosquitto MQTT broker
 ```
 
 ## Requirements
 
-- Python >= 3.13 (fully tested and verified on **Python 3.13** and **Python 3.14**; ready for 3.15+)
+- Python 3.14 (`>=3.14,<3.15`)
 - [Poetry](https://python-poetry.org/) (project is Poetry-managed)
 - Docker & Docker Compose (optional, for containerized run)
 
@@ -161,18 +161,14 @@ Tests run 18 automated integration and unit tests covering:
 - FastAPI REST-to-gRPC unary and batch forwarding ([`tests/test_gateway.py`](tests/test_gateway.py))
 - Simulated ESP32 MQTT pub/sub ingestion into gRPC Collector ([`tests/test_mqtt_pipeline.py`](tests/test_mqtt_pipeline.py))
 
-## Multi-Version Python Testing & Upgrades
+## Python 3.14 Testing & Docker Builds
 
-The project is built to ensure seamless compatibility with modern and upcoming Python versions (**Python 3.13**, **Python 3.14**, and future **Python 3.15+**).
+The project is pinned to **Python 3.14**.
 
-### 1. Automated Multi-Version Testing with Tox
-We use [Tox](https://tox.wiki/) to run isolated test suites against multiple Python runtimes:
+### 1. Automated Testing with Tox
+We use [Tox](https://tox.wiki/) to run isolated test suites against Python 3.14:
 ```bash
-# Run tests against all configured environments (py313 and py314)
-poetry run tox
-
-# Run tests against a specific Python version
-poetry run tox -e py313
+# Run tests against Python 3.14
 poetry run tox -e py314
 
 # Run linting or type checking via Tox
@@ -180,17 +176,14 @@ poetry run tox -e lint
 poetry run tox -e typecheck
 ```
 
-### 2. Multi-Version Docker Builds
-The container runtime defaults to Python 3.13, but supports building images for newer versions via build arguments:
+### 2. Docker Builds
+The container runtime defaults to Python 3.14:
 ```bash
-# Default build (Python 3.13)
-docker build -t python-grpc:3.13 .
-
-# Build with Python 3.14
-docker build --build-arg PYTHON_VERSION=3.14 -t python-grpc:3.14 .
+# Default build (Python 3.14)
+docker build -t python-grpc:3.14 .
 
 # Or using Docker Compose:
-PYTHON_VERSION=3.14 docker compose build
+docker compose build
 ```
 
 ## Code Formatting & Linting
@@ -223,8 +216,8 @@ The repository includes preconfigured GitHub Actions workflows in `.github/workf
 
 1. **Continuous Integration (`.github/workflows/ci.yml`)**:
    - Triggers on PRs and pushes to `main`.
-   - Runs linting (`ruff`), strict type checking (`pyrefly`), and Protobuf stub freshness checks on baseline Python 3.13.
-   - Executes automated test suite across a multi-version Python matrix (**Python 3.13**, **Python 3.14**, and experimental **Python 3.15-dev**).
+   - Runs linting (`ruff`), strict type checking (`pyrefly`), and Protobuf stub freshness checks on Python 3.14.
+   - Executes automated test suite on **Python 3.14**.
 
 2. **Manual Deployment to Target Server (`.github/workflows/deploy.yml`)**:
    - Strictly developer-triggered via GitHub Actions **"Run workflow"** (`workflow_dispatch`).

@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 
-# Global build argument: default is Python 3.13 (supports 3.14, 3.15, etc.)
-ARG PYTHON_VERSION=3.13
+# Global build argument: pinned to Python 3.14
+ARG PYTHON_VERSION=3.14
 
 # =============================================================
 # Stage 1: Build & Dependency Resolution Stage

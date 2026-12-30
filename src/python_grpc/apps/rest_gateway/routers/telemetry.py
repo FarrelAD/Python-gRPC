@@ -106,7 +106,7 @@ async def stream_live_telemetry(
                 frequency=reading.frequency,
                 power_factor=reading.power_factor,
             )
-    except (grpc.RpcError, asyncio.CancelledError):
+    except grpc.RpcError, asyncio.CancelledError:
         return
     finally:
         call.cancel()

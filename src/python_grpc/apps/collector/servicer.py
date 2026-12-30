@@ -172,7 +172,7 @@ class DeviceTelemetryServicer(pzem_004t_pb2_grpc.DeviceTelemetryServicer):
                 # Wait for next live reading published by reporting devices
                 report = await q.get()
                 yield report
-        except (asyncio.CancelledError, grpc.RpcError):
+        except asyncio.CancelledError, grpc.RpcError:
             logger.info("Subscribe: client disconnected for device=%s", target_device)
         finally:
             self._subscribers[target_device].discard(q)

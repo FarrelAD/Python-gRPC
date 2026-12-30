@@ -81,7 +81,7 @@ async def serve(
     try:
         for sig in (signal.SIGINT, signal.SIGTERM):
             loop.add_signal_handler(sig, _trigger_stop)
-    except (NotImplementedError, AttributeError):
+    except NotImplementedError, AttributeError:
         # Fallback for Windows event loops
         pass
 
