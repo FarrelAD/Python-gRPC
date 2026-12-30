@@ -13,7 +13,20 @@ services:
     ports:
       - "50051:50051"
     depends_on:
-      - mqtt-broker
+      mqtt-broker:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import grpc; from grpc_health.v1 import health_pb2, health_pb2_grpc; ch = grpc.insecure_channel('127.0.0.1:50051'); resp = health_pb2_grpc.HealthStub(ch).Check(health_pb2.HealthCheckRequest(service=''), timeout=2); assert resp.status == health_pb2.HealthCheckResponse.SERVING",
+        ]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 10s
     environment:
       - LOG_LEVEL=${LOG_LEVEL:-INFO}
       - MQTT_BROKER_HOST=broker.internal
@@ -24,7 +37,6 @@ services:
           - collector.internal
       edge-tier:
     restart: unless-stopped
-
 
   # -------------------------------------------------------------
   # External Consumer Tier (Simulates REST Consumer on Host 3)
@@ -40,7 +52,20 @@ services:
     ports:
       - "8000:8000"
     depends_on:
-      - collector-service
+      collector-service:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2)",
+        ]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 10s
     environment:
       - GRPC_TARGET=collector.internal:50051
     networks:
@@ -55,6 +80,24 @@ services:
     command: mosquitto -c /mosquitto-no-auth.conf
     ports:
       - "1883:1883"
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "mosquitto_sub",
+          "-t",
+          "$$SYS/broker/uptime",
+          "-C",
+          "1",
+          "-i",
+          "healthcheck",
+          "-W",
+          "3",
+        ]
+      interval: 5s
+      timeout: 3s
+      retries: 3
+      start_period: 5s
     networks:
       edge-tier:
         aliases:
@@ -74,13 +117,13 @@ services:
         PYTHON_VERSION: ${PYTHON_VERSION:-3.13}
     command: sensor-node --broker-host broker.internal --broker-port 1883 --device-id ESP32-PZEM-01 --count 5
     depends_on:
-      - mqtt-broker
+      mqtt-broker:
+        condition: service_healthy
     environment:
       - LOG_LEVEL=${LOG_LEVEL:-INFO}
     networks:
       edge-tier:
     restart: unless-stopped
-
 
 networks:
   cloud-tier:

@@ -2,27 +2,43 @@
 
 from __future__ import annotations
 
-import grpc
-from fastapi import HTTPException
+from collections.abc import AsyncGenerator
+from typing import Annotated
 
+import grpc
+from fastapi import Depends
+
+from python_grpc.apps.rest_gateway.config import GRPC_TARGET
+from python_grpc.core.common.config import DEFAULT_GRPC_CHANNEL_OPTIONS
+from python_grpc.core.common.interceptors import RequestIdClientInterceptor
 from python_grpc.proto import pzem_004t_pb2_grpc
 
 
-class GatewayState:
-    """Manages the lifecycle of gRPC channel and client stubs."""
+async def get_grpc_channel() -> AsyncGenerator[grpc.aio.Channel]:
+    """Manage a shared gRPC channel for the application lifespan."""
+    channel = grpc.aio.insecure_channel(
+        GRPC_TARGET,
+        options=DEFAULT_GRPC_CHANNEL_OPTIONS,
+        interceptors=[RequestIdClientInterceptor(client_version="gateway-1.0")],
+    )
+    try:
+        yield channel
+    finally:
+        await channel.close()
 
-    channel: grpc.aio.Channel | None = None
-    stub: pzem_004t_pb2_grpc.DeviceTelemetryStub | None = None
+
+GrpcChannelDep = Annotated[
+    grpc.aio.Channel, Depends(get_grpc_channel, scope="lifespan")
+]
 
 
-state = GatewayState()
+def get_telemetry_stub(
+    channel: GrpcChannelDep,
+) -> pzem_004t_pb2_grpc.DeviceTelemetryStub:
+    """FastAPI dependency returning the active gRPC telemetry client stub."""
+    return pzem_004t_pb2_grpc.DeviceTelemetryStub(channel)
 
 
-def get_telemetry_stub() -> pzem_004t_pb2_grpc.DeviceTelemetryStub:
-    """FastAPI dependency yielding the active gRPC telemetry client stub."""
-    if state.stub is None:
-        raise HTTPException(
-            status_code=503,
-            detail="gRPC gateway channel unavailable",
-        )
-    return state.stub
+TelemetryStubDep = Annotated[
+    pzem_004t_pb2_grpc.DeviceTelemetryStub, Depends(get_telemetry_stub)
+]

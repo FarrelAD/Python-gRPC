@@ -9,7 +9,8 @@ import httpx
 import pytest
 
 from python_grpc.apps.collector.servicer import DeviceTelemetryServicer
-from python_grpc.apps.rest_gateway.app import app, state
+from python_grpc.apps.rest_gateway.app import app
+from python_grpc.apps.rest_gateway.dependencies import get_telemetry_stub
 from python_grpc.proto import pzem_004t_pb2_grpc
 
 
@@ -23,9 +24,9 @@ async def gateway_client() -> AsyncGenerator[
     port = server.add_insecure_port("127.0.0.1:0")
     await server.start()
 
-    # Connect gateway state directly to ephemeral server
-    state.channel = grpc.aio.insecure_channel(f"localhost:{port}")
-    state.stub = pzem_004t_pb2_grpc.DeviceTelemetryStub(state.channel)
+    channel = grpc.aio.insecure_channel(f"localhost:{port}")
+    stub = pzem_004t_pb2_grpc.DeviceTelemetryStub(channel)
+    app.dependency_overrides[get_telemetry_stub] = lambda: stub
 
     client = httpx.AsyncClient(
         transport=httpx.ASGITransport(app=app),
@@ -35,11 +36,20 @@ async def gateway_client() -> AsyncGenerator[
         yield client, servicer
     finally:
         await client.aclose()
-        if state.channel is not None:
-            await state.channel.close()
-            state.channel = None
-            state.stub = None
+        app.dependency_overrides.pop(get_telemetry_stub, None)
+        await channel.close()
         await server.stop(grace=0)
+
+
+async def test_gateway_health(
+    gateway_client: tuple[httpx.AsyncClient, DeviceTelemetryServicer],
+) -> None:
+    client, _ = gateway_client
+    response = await client.get("/health")
+    assert response.status_code == 200
+    data = response.json()
+    assert data["status"] == "ok"
+    assert "grpc_target" in data
 
 
 async def test_gateway_unary_post(

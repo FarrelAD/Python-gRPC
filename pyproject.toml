@@ -20,6 +20,9 @@ dependencies = [
 [tool.poetry]
 packages = [{include = "python_grpc", from = "src"}]
 
+[tool.fastapi]
+entrypoint = "python_grpc.apps.rest_gateway.app:app"
+
 [tool.pyrefly]
 preset = "strict"
 project-includes = [
