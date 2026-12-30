@@ -114,6 +114,7 @@ docker-compose.yml             # (or compose.yaml) multi-network orchestration w
 cp .env.example .env
 poetry install --all-extras
 poetry run python scripts/gen_proto.py
+poetry run pre-commit install
 ```
 
 ## Running the Applications
