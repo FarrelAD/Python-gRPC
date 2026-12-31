@@ -170,6 +170,16 @@ Spin up the entire microservice topology (Mosquitto MQTT broker, Collector with 
 docker compose --profile dev up --build
 ```
 
+### Option C: Real Hardware Edge Node (ESP32 + PZEM-004T)
+For a production-like edge setup, flash the PlatformIO firmware in [`firmware/esp32-pzem004t/`](firmware/esp32-pzem004t/README.md) onto an `ESP32-D0WD-V3` wired to a Peacefair PZEM-004T v3.0, and run Docker Compose **without** `--profile dev` (or point both the ESP32 and `collector-service` to your authenticated MQTT broker via `.env` and `firmware/esp32-pzem004t/include/edge_config.h`):
+```bash
+# Start backend stack without the simulated Python sensor node
+docker compose up -d
+
+# Build & flash ESP32 firmware
+pio run -d firmware/esp32-pzem004t -t upload -t monitor
+```
+
 ## Running Tests
 
 ```bash

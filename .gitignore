@@ -227,3 +227,8 @@ src/python_grpc/proto/*_pb2_grpc.py
 # Ansible local inventory & secrets
 infrastructure/ansible/inventory/hosts.ini
 infrastructure/ansible/group_vars/all.yml
+
+
+# PlatformIO build artifacts & local ESP32 credentials
+firmware/**/.pio/
+firmware/**/include/edge_config.h
