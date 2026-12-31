@@ -87,7 +87,7 @@ jobs:
         run: poetry run python scripts/gen_proto.py
 
       - name: Run automated test suite
-        run: poetry run pytest -v --cov=python_grpc
+        run: poetry run pytest -v --cov=oyivolt_mbem
 
   container-integration:
     name: Container Integration Tests (Testcontainers)

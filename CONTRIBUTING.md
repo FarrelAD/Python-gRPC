@@ -26,7 +26,7 @@ Please note that this project follows a [Code of Conduct](CODE_OF_CONDUCT.md). B
    cp .env.example .env
    poetry install --all-groups --all-extras
    ```
-3. Generate Protobuf/gRPC stubs from [`src/python_grpc/proto/pzem_004t.proto`](src/python_grpc/proto/pzem_004t.proto):
+3. Generate Protobuf/gRPC stubs from [`src/oyivolt_mbem/proto/pzem_004t.proto`](src/oyivolt_mbem/proto/pzem_004t.proto):
    ```bash
    poetry run python scripts/gen_proto.py
    ```
@@ -43,7 +43,7 @@ Please note that this project follows a [Code of Conduct](CODE_OF_CONDUCT.md). B
    ```bash
    git checkout -b feat/your-topic
    ```
-2. Make your changes. If you modify `src/python_grpc/proto/pzem_004t.proto`, always re-run `poetry run python scripts/gen_proto.py` (generated `*_pb2*.py` files are gitignored and regenerated in CI).
+2. Make your changes. If you modify `src/oyivolt_mbem/proto/pzem_004t.proto`, always re-run `poetry run python scripts/gen_proto.py` (generated `*_pb2*.py` files are gitignored and regenerated in CI).
 3. Run the same checks that CI runs (`.github/workflows/ci.yml`):
    ```bash
    # Linting & formatting
@@ -54,7 +54,7 @@ Please note that this project follows a [Code of Conduct](CODE_OF_CONDUCT.md). B
    poetry run pyrefly check
 
    # Unit & in-process tests
-   poetry run pytest -v --cov=python_grpc
+   poetry run pytest -v --cov=oyivolt_mbem
    ```
 4. If your change affects Docker Compose, Mosquitto, or PostgreSQL/Alembic migrations, also run the integration suite (requires a running Docker daemon):
    ```bash

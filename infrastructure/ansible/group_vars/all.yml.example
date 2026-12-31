@@ -1,7 +1,7 @@
 # Shared defaults across Place 1 (onsite) and Place 2 (external).
 # Copy to `all.yml` (gitignored) and customize.
-deploy_path: /opt/python-grpc
-image_name: ghcr.io/farrelad/python-grpc
+deploy_path: /opt/oyivolt-mbem
+image_name: ghcr.io/oyivolt/oyivolt-mbem
 image_tag: latest
 python_version: "3.14"
 log_level: INFO

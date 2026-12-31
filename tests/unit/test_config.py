@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-from python_grpc.apps.external_service.config import ExternalSettings
-from python_grpc.apps.onsite_fastapi.config import OnsiteSettings
+from oyivolt_mbem.apps.external_service.config import ExternalSettings
+from oyivolt_mbem.apps.onsite_fastapi.config import OnsiteSettings
 
 
 def test_onsite_settings_env_overrides(monkeypatch: pytest.MonkeyPatch) -> None:

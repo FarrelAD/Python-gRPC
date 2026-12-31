@@ -22,5 +22,5 @@ Please confirm you have run the relevant checks before requesting review:
 - [ ] Linter passes (`poetry run ruff check src tests scripts`)
 - [ ] Formatter check passes (`poetry run ruff format --check src tests scripts`)
 - [ ] Strict type check passes (`poetry run pyrefly check`)
-- [ ] Unit tests pass (`poetry run pytest -v --cov=python_grpc`)
+- [ ] Unit tests pass (`poetry run pytest -v --cov=oyivolt_mbem`)
 - [ ] Updated `README.md` / `docs/` if behavior, env vars, or architecture changed

@@ -46,7 +46,7 @@ clang-format --dry-run --Werror firmware/esp32-pzem004t/src/main.cpp firmware/es
 
 ## Payload Contract
 
-Publishes JSON matching [`MQTTReadingPayload`](../../src/python_grpc/core/common/schemas.py) on `devices/<DEVICE_ID>/telemetry`:
+Publishes JSON matching [`MQTTReadingPayload`](../../src/oyivolt_mbem/core/common/schemas.py) on `devices/<DEVICE_ID>/telemetry`:
 
 ```json
 {

@@ -33,4 +33,4 @@ You can expect an acknowledgment within a few days and coordinated disclosure on
 
 If you are building the physical edge node described in [`firmware/esp32-pzem004t/README.md`](firmware/esp32-pzem004t/README.md):
 - The Peacefair **PZEM-004T v3.0** interfaces with **mains AC voltage (110V–230V AC)** on its high-voltage side.
-- Always disconnect mains power before wiring, respect high-voltage / low-voltage isolation boundaries, and use the simulated sensor node (`python_grpc.apps.mqtt_sensor_node`) if you are learning in software only.
+- Always disconnect mains power before wiring, respect high-voltage / low-voltage isolation boundaries, and use the simulated sensor node (`oyivolt_mbem.apps.mqtt_sensor_node`) if you are learning in software only.

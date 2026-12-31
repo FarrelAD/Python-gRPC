@@ -38,7 +38,7 @@ services:
     restart: unless-stopped
 
   mqtt-sensor-node:
-    image: ${IMAGE_NAME:-python-grpc}-sensor:${IMAGE_TAG:-latest}
+    image: ${IMAGE_NAME:-oyivolt-mbem}-sensor:${IMAGE_TAG:-latest}
     profiles: ["dev", "staging"]
     build:
       context: .
@@ -89,7 +89,7 @@ services:
     restart: unless-stopped
 
   onsite-migrate:
-    image: ${IMAGE_NAME:-python-grpc}-onsite:${IMAGE_TAG:-latest}
+    image: ${IMAGE_NAME:-oyivolt-mbem}-onsite:${IMAGE_TAG:-latest}
     build:
       context: .
       dockerfile: Dockerfile
@@ -110,7 +110,7 @@ services:
     restart: "no"
 
   onsite-fastapi:
-    image: ${IMAGE_NAME:-python-grpc}-onsite:${IMAGE_TAG:-latest}
+    image: ${IMAGE_NAME:-oyivolt-mbem}-onsite:${IMAGE_TAG:-latest}
     build:
       context: .
       dockerfile: Dockerfile
@@ -190,7 +190,7 @@ services:
     restart: unless-stopped
 
   external-migrate:
-    image: ${IMAGE_NAME:-python-grpc}-external:${IMAGE_TAG:-latest}
+    image: ${IMAGE_NAME:-oyivolt-mbem}-external:${IMAGE_TAG:-latest}
     build:
       context: .
       dockerfile: Dockerfile
@@ -214,7 +214,7 @@ services:
     restart: "no"
 
   external-service:
-    image: ${IMAGE_NAME:-python-grpc}-external:${IMAGE_TAG:-latest}
+    image: ${IMAGE_NAME:-oyivolt-mbem}-external:${IMAGE_TAG:-latest}
     build:
       context: .
       dockerfile: Dockerfile
@@ -267,7 +267,7 @@ services:
   # =============================================================
 
   onsite-fastapi-b:
-    image: ${IMAGE_NAME:-python-grpc}-onsite:${IMAGE_TAG:-latest}
+    image: ${IMAGE_NAME:-oyivolt-mbem}-onsite:${IMAGE_TAG:-latest}
     profiles: ["multi-building"]
     build:
       context: .
@@ -298,7 +298,7 @@ services:
     restart: unless-stopped
 
   mqtt-sensor-node-b:
-    image: ${IMAGE_NAME:-python-grpc}-sensor:${IMAGE_TAG:-latest}
+    image: ${IMAGE_NAME:-oyivolt-mbem}-sensor:${IMAGE_TAG:-latest}
     profiles: ["multi-building"]
     build:
       context: .

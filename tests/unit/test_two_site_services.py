@@ -7,11 +7,11 @@ import asyncio
 import httpx
 import pytest
 
-from python_grpc.apps.external_service.app import create_app as create_external_app
-from python_grpc.apps.external_service.config import ExternalSettings
-from python_grpc.apps.onsite_fastapi.app import create_app as create_onsite_app
-from python_grpc.apps.onsite_fastapi.config import OnsiteSettings
-from python_grpc.apps.onsite_fastapi.grpc_forwarder import GrpcOutboundForwarder
+from oyivolt_mbem.apps.external_service.app import create_app as create_external_app
+from oyivolt_mbem.apps.external_service.config import ExternalSettings
+from oyivolt_mbem.apps.onsite_fastapi.app import create_app as create_onsite_app
+from oyivolt_mbem.apps.onsite_fastapi.config import OnsiteSettings
+from oyivolt_mbem.apps.onsite_fastapi.grpc_forwarder import GrpcOutboundForwarder
 
 
 @pytest.mark.asyncio
@@ -334,8 +334,8 @@ async def test_health_probes_production_behavior() -> None:
 @pytest.mark.asyncio
 async def test_forwarder_tenacity_retry_and_outbox_recovery() -> None:
     """Verify tenacity retries transient gRPC errors and outbox replays unsynced rows on startup."""
-    from python_grpc.core.storage import InMemoryTelemetryRepository
-    from python_grpc.proto import pzem_004t_pb2
+    from oyivolt_mbem.core.storage import InMemoryTelemetryRepository
+    from oyivolt_mbem.proto import pzem_004t_pb2
 
     ext_app = create_external_app(
         ExternalSettings(grpc_bind_host="127.0.0.1", grpc_port=0)
@@ -388,7 +388,7 @@ async def test_grpc_and_rest_authentication() -> None:
     """Verify gRPC Bearer token and REST API token protect both services."""
     import grpc
 
-    from python_grpc.proto import pzem_004t_pb2, pzem_004t_pb2_grpc
+    from oyivolt_mbem.proto import pzem_004t_pb2, pzem_004t_pb2_grpc
 
     ext_app = create_external_app(
         ExternalSettings(
