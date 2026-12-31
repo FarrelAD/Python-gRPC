@@ -62,7 +62,7 @@ services:
     restart: unless-stopped
 
   onsite-postgres:
-    image: postgres:18-alpine
+    image: postgres:19-alpine
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-telemetry}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-telemetry}
@@ -162,7 +162,7 @@ services:
   # =============================================================
 
   external-postgres:
-    image: postgres:18-alpine
+    image: postgres:19-alpine
     environment:
       POSTGRES_USER: ${EXTERNAL_POSTGRES_USER:-telemetry}
       POSTGRES_PASSWORD: ${EXTERNAL_POSTGRES_PASSWORD:-telemetry}
