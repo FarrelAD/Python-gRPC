@@ -381,3 +381,102 @@ async def test_forwarder_tenacity_retry_and_outbox_recovery() -> None:
             assert len(ext_readings) == 1
         finally:
             await forwarder.stop()
+
+
+@pytest.mark.asyncio
+async def test_grpc_and_rest_authentication() -> None:
+    """Verify gRPC Bearer token and REST API token protect both services."""
+    import grpc
+
+    from python_grpc.proto import pzem_004t_pb2, pzem_004t_pb2_grpc
+
+    ext_app = create_external_app(
+        ExternalSettings(
+            grpc_bind_host="127.0.0.1",
+            grpc_port=0,
+            grpc_auth_token="secret-grpc-token",
+            api_auth_token="secret-api-token",
+        )
+    )
+    async with ext_app.router.lifespan_context(ext_app):
+        grpc_port: int = ext_app.state.grpc_port
+        ext_client = httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=ext_app),
+            base_url="http://external.test",
+        )
+        # 1. Unknown gRPC client without token is rejected with UNAUTHENTICATED
+        unauth_ch = grpc.aio.insecure_channel(f"127.0.0.1:{grpc_port}")
+        unauth_stub = pzem_004t_pb2_grpc.DeviceTelemetryStub(unauth_ch)
+        try:
+            with pytest.raises(grpc.aio.AioRpcError) as exc_info:
+                await unauth_stub.ReportReading(
+                    pzem_004t_pb2.ReadingReport(
+                        device_id="ROGUE-01",
+                        voltage=230.0,
+                        frequency=50.0,
+                        power_factor=1.0,
+                    )
+                )
+            assert exc_info.value.code() == grpc.StatusCode.UNAUTHENTICATED
+        finally:
+            await unauth_ch.close()
+
+        # 2. Authorized Place 1 forwarder with matching token succeeds
+        onsite_app = create_onsite_app(
+            OnsiteSettings(
+                external_grpc_target=f"127.0.0.1:{grpc_port}",
+                external_grpc_auth_token="secret-grpc-token",
+                mqtt_broker_host=None,
+            )
+        )
+        async with onsite_app.router.lifespan_context(onsite_app):
+            onsite_client = httpx.AsyncClient(
+                transport=httpx.ASGITransport(app=onsite_app),
+                base_url="http://onsite.test",
+            )
+            try:
+                res = await onsite_client.post(
+                    "/api/telemetry",
+                    json={
+                        "device_id": "AUTH-OK-01",
+                        "voltage": 230.0,
+                        "current": 1.0,
+                        "active_power": 230.0,
+                        "energy": 1.0,
+                        "frequency": 50.0,
+                        "power_factor": 1.0,
+                    },
+                )
+                assert res.status_code == 200
+
+                # 3. REST /api/* rejects missing/wrong token, accepts Bearer & X-API-Key
+                assert (await ext_client.get("/health/ready")).status_code == 200
+                assert (await ext_client.get("/api/devices")).status_code == 401
+                assert (
+                    await ext_client.get(
+                        "/api/devices",
+                        headers={"Authorization": "Bearer wrong"},
+                    )
+                ).status_code == 401
+
+                for _ in range(50):
+                    ok_res = await ext_client.get(
+                        "/api/devices",
+                        headers={"Authorization": "Bearer secret-api-token"},
+                    )
+                    if ok_res.status_code == 200 and len(ok_res.json()) == 1:
+                        break
+                    await asyncio.sleep(0.02)
+
+                assert ok_res.status_code == 200
+                assert ok_res.json()[0]["device_id"] == "AUTH-OK-01"
+
+                key_res = await ext_client.get(
+                    "/api/telemetry",
+                    headers={"X-API-Key": "secret-api-token"},
+                )
+                assert key_res.status_code == 200
+                assert len(key_res.json()) == 1
+            finally:
+                await onsite_client.aclose()
+                await ext_client.aclose()

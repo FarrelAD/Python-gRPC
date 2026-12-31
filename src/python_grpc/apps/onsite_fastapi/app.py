@@ -10,7 +10,7 @@ from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 
 import uvicorn
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from python_grpc.apps.onsite_fastapi.config import OnsiteSettings, settings
@@ -22,6 +22,7 @@ from python_grpc.apps.onsite_fastapi.routers import (
     health_router,
     telemetry_router,
 )
+from python_grpc.core.common.auth import make_api_auth_dependency
 from python_grpc.core.common.mqtt import AsyncMQTTConsumer
 from python_grpc.core.common.pubsub import TelemetryPubSubHub
 from python_grpc.core.storage import (
@@ -50,6 +51,7 @@ def create_app(app_settings: OnsiteSettings | None = None) -> FastAPI:
                 repository=repo,
                 tls_enabled=cfg.external_grpc_tls,
                 ca_cert_path=cfg.external_grpc_ca_cert,
+                auth_token=cfg.external_grpc_auth_token,
                 queue_size=cfg.grpc_forward_queue_size,
             )
             if cfg.external_grpc_target
@@ -103,9 +105,10 @@ def create_app(app_settings: OnsiteSettings | None = None) -> FastAPI:
         allow_methods=["*"],
         allow_headers=["*"],
     )
+    auth_deps = [Depends(make_api_auth_dependency(cfg.api_auth_token))]
     fastapi_app.include_router(health_router)
-    fastapi_app.include_router(devices_router)
-    fastapi_app.include_router(telemetry_router)
+    fastapi_app.include_router(devices_router, dependencies=auth_deps)
+    fastapi_app.include_router(telemetry_router, dependencies=auth_deps)
 
     return fastapi_app
 

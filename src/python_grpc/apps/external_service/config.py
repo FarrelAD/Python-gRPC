@@ -20,6 +20,8 @@ class ExternalSettings(BaseSettings):
     log_level: str = "INFO"
 
     database_url: str | None = None
+    grpc_auth_token: str | None = None
+    api_auth_token: str | None = None
     cors_origins: list[str] = ["*"]
 
 

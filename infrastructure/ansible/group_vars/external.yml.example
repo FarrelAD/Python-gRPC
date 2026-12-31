@@ -11,3 +11,7 @@ open_ports:
   - "22/tcp"
   - "80/tcp"
   - "443/tcp"
+
+# Shared service-to-service gRPC token (must match onsite.yml) + client API token
+grpc_auth_token: change-me-strong-grpc-token
+external_api_auth_token: change-me-strong-api-token

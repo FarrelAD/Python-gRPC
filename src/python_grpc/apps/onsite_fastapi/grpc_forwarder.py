@@ -16,7 +16,10 @@ from tenacity import (
 )
 
 from python_grpc.core.common.config import DEFAULT_GRPC_CHANNEL_OPTIONS
-from python_grpc.core.common.interceptors import RequestIdClientInterceptor
+from python_grpc.core.common.interceptors import (
+    AuthClientInterceptor,
+    RequestIdClientInterceptor,
+)
 from python_grpc.core.storage import TelemetryRepository
 from python_grpc.proto import pzem_004t_pb2, pzem_004t_pb2_grpc
 
@@ -38,6 +41,7 @@ class GrpcOutboundForwarder:
         repository: TelemetryRepository | None = None,
         tls_enabled: bool = False,
         ca_cert_path: str | None = None,
+        auth_token: str | None = None,
         queue_size: int = 1000,
         retry_base_s: float = 1.0,
         retry_max_s: float = 30.0,
@@ -46,6 +50,7 @@ class GrpcOutboundForwarder:
         self._repository = repository
         self.tls_enabled = tls_enabled
         self.ca_cert_path = ca_cert_path
+        self.auth_token = auth_token
         self._queue: asyncio.Queue[tuple[int | None, pzem_004t_pb2.ReadingReport]] = (
             asyncio.Queue(maxsize=queue_size)
         )
@@ -73,7 +78,11 @@ class GrpcOutboundForwarder:
         self._queue.put_nowait((reading_id, report))
 
     def _create_channel(self) -> grpc.aio.Channel:
-        interceptors = [RequestIdClientInterceptor(client_version="onsite-1.0")]
+        interceptors: list[grpc.aio.ClientInterceptor] = [
+            RequestIdClientInterceptor(client_version="onsite-1.0")
+        ]
+        if self.auth_token:
+            interceptors.append(AuthClientInterceptor(self.auth_token))
         if self.tls_enabled:
             root_certs = (
                 Path(self.ca_cert_path).read_bytes() if self.ca_cert_path else None

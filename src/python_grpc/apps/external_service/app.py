@@ -10,7 +10,7 @@ from contextlib import asynccontextmanager
 
 import grpc
 import uvicorn
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from grpc_health.v1 import health, health_pb2, health_pb2_grpc
 
@@ -21,8 +21,12 @@ from python_grpc.apps.external_service.routers import (
     health_router,
     telemetry_router,
 )
+from python_grpc.core.common.auth import make_api_auth_dependency
 from python_grpc.core.common.config import DEFAULT_GRPC_CHANNEL_OPTIONS
-from python_grpc.core.common.interceptors import ServerLoggingAndRecoveryInterceptor
+from python_grpc.core.common.interceptors import (
+    ServerAuthInterceptor,
+    ServerLoggingAndRecoveryInterceptor,
+)
 from python_grpc.core.common.servicer import DeviceTelemetryServicer
 from python_grpc.core.storage import (
     InMemoryTelemetryRepository,
@@ -47,7 +51,10 @@ def create_app(app_settings: ExternalSettings | None = None) -> FastAPI:
         servicer = DeviceTelemetryServicer(repository=repo)
 
         grpc_server = grpc.aio.server(
-            interceptors=[ServerLoggingAndRecoveryInterceptor()],
+            interceptors=[
+                ServerAuthInterceptor(cfg.grpc_auth_token),
+                ServerLoggingAndRecoveryInterceptor(),
+            ],
             options=DEFAULT_GRPC_CHANNEL_OPTIONS,
         )
         pzem_004t_pb2_grpc.add_DeviceTelemetryServicer_to_server(servicer, grpc_server)
@@ -98,9 +105,10 @@ def create_app(app_settings: ExternalSettings | None = None) -> FastAPI:
         allow_methods=["*"],
         allow_headers=["*"],
     )
+    auth_deps = [Depends(make_api_auth_dependency(cfg.api_auth_token))]
     fastapi_app.include_router(health_router)
-    fastapi_app.include_router(devices_router)
-    fastapi_app.include_router(telemetry_router)
+    fastapi_app.include_router(devices_router, dependencies=auth_deps)
+    fastapi_app.include_router(telemetry_router, dependencies=auth_deps)
 
     return fastapi_app
 

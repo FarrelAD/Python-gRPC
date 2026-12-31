@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+import hmac
 import logging
 import time
 import uuid
@@ -140,3 +141,104 @@ class ServerLoggingAndRecoveryInterceptor(ServerInterceptor):
             )
 
         return handler
+
+
+AUTH_HEADER = "authorization"
+
+
+class AuthClientInterceptor(
+    UnaryUnaryClientInterceptor,
+    UnaryStreamClientInterceptor,
+    grpc.aio.StreamUnaryClientInterceptor,
+    grpc.aio.StreamStreamClientInterceptor,
+):
+    """Injects `authorization: Bearer <token>` into outgoing gRPC calls."""
+
+    def __init__(self, token: str) -> None:
+        self._bearer = f"Bearer {token}"
+
+    def _inject(self, client_call_details: ClientCallDetails) -> ClientCallDetails:
+        metadata = list(client_call_details.metadata or [])
+        metadata.append((AUTH_HEADER, self._bearer))
+        return ClientCallDetails(
+            method=client_call_details.method,
+            timeout=client_call_details.timeout,
+            metadata=metadata,
+            credentials=client_call_details.credentials,
+            wait_for_ready=client_call_details.wait_for_ready,
+        )
+
+    async def intercept_unary_unary(
+        self,
+        continuation: Callable[[ClientCallDetails, Any], Awaitable[Any]],
+        client_call_details: ClientCallDetails,
+        request: Any,
+    ) -> Any:
+        return await continuation(self._inject(client_call_details), request)
+
+    async def intercept_unary_stream(
+        self,
+        continuation: Callable[[ClientCallDetails, Any], Awaitable[AsyncIterator[Any]]],
+        client_call_details: ClientCallDetails,
+        request: Any,
+    ) -> AsyncIterator[Any]:
+        return await continuation(self._inject(client_call_details), request)
+
+    async def intercept_stream_unary(
+        self,
+        continuation: Callable[[ClientCallDetails, Any], Awaitable[Any]],
+        client_call_details: ClientCallDetails,
+        request_iterator: Any,
+    ) -> Any:
+        return await continuation(self._inject(client_call_details), request_iterator)
+
+    async def intercept_stream_stream(
+        self,
+        continuation: Callable[[ClientCallDetails, Any], Awaitable[AsyncIterator[Any]]],
+        client_call_details: ClientCallDetails,
+        request_iterator: Any,
+    ) -> AsyncIterator[Any]:
+        return await continuation(self._inject(client_call_details), request_iterator)
+
+
+class ServerAuthInterceptor(ServerInterceptor):
+    """Validates Bearer token on incoming gRPC calls (exempting grpc.health.v1)."""
+
+    def __init__(self, expected_token: str | None) -> None:
+        self._expected_token = expected_token
+
+    async def intercept_service(
+        self,
+        continuation: Callable[[grpc.HandlerCallDetails], Awaitable[Any]],
+        handler_call_details: grpc.HandlerCallDetails,
+    ) -> Any:
+        if not self._expected_token:
+            return await continuation(handler_call_details)
+
+        if handler_call_details.method.startswith("/grpc.health.v1.Health/"):
+            return await continuation(handler_call_details)
+
+        provided = ""
+        if handler_call_details.invocation_metadata:
+            for k, v in handler_call_details.invocation_metadata:
+                if k.lower() == AUTH_HEADER:
+                    provided = str(v)
+                    break
+
+        expected_header = f"Bearer {self._expected_token}"
+        if not hmac.compare_digest(provided, expected_header):
+            logger.warning(
+                "gRPC UNAUTHENTICATED method=%s", handler_call_details.method
+            )
+
+            async def _unauthenticated(
+                _request: Any, context: grpc.aio.ServicerContext[Any, Any]
+            ) -> Any:
+                await context.abort(
+                    grpc.StatusCode.UNAUTHENTICATED,
+                    "Missing or invalid gRPC Bearer token",
+                )
+
+            return grpc.unary_unary_rpc_method_handler(_unauthenticated)
+
+        return await continuation(handler_call_details)

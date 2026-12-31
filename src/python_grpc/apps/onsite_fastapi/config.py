@@ -31,7 +31,9 @@ class OnsiteSettings(BaseSettings):
     external_grpc_target: str | None = None
     external_grpc_tls: bool = False
     external_grpc_ca_cert: str | None = None
+    external_grpc_auth_token: str | None = None
     grpc_forward_queue_size: int = Field(default=1000, ge=1, le=100_000)
+    api_auth_token: str | None = None
     cors_origins: list[str] = ["*"]
 
 
