@@ -15,6 +15,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from grpc_health.v1 import health, health_pb2, health_pb2_grpc
 
 from python_grpc.apps.external_service.config import ExternalSettings, settings
+from python_grpc.apps.external_service.repository import ExternalPostgresRepository
 from python_grpc.apps.external_service.routers import (
     devices_router,
     health_router,
@@ -25,7 +26,6 @@ from python_grpc.core.common.interceptors import ServerLoggingAndRecoveryInterce
 from python_grpc.core.common.servicer import DeviceTelemetryServicer
 from python_grpc.core.storage import (
     InMemoryTelemetryRepository,
-    PostgresTelemetryRepository,
     TelemetryRepository,
 )
 from python_grpc.proto import pzem_004t_pb2_grpc
@@ -40,7 +40,7 @@ def create_app(app_settings: ExternalSettings | None = None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(fastapi_app: FastAPI) -> AsyncGenerator[None]:
         repo: TelemetryRepository = (
-            PostgresTelemetryRepository(cfg.database_url)
+            ExternalPostgresRepository(cfg.database_url)
             if cfg.database_url
             else InMemoryTelemetryRepository()
         )

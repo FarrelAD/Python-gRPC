@@ -1,4 +1,4 @@
-"""SQLAlchemy ORM models for telemetry persistence across Place 1 and Place 2."""
+"""Shared SQLAlchemy ORM mixin and default telemetry model."""
 
 from __future__ import annotations
 
@@ -69,28 +69,3 @@ class Base(DeclarativeBase):
 
 class TelemetryReadingModel(TelemetryReadingMixin, Base):
     """Default persisted PZEM-004T electrical reading."""
-
-
-class OnsiteBase(DeclarativeBase):
-    """Place 1 (onsite-postgres) declarative base for independent migrations."""
-
-
-class OnsiteTelemetryReadingModel(TelemetryReadingMixin, OnsiteBase):
-    """Place 1 persisted PZEM-004T reading with transactional outbox sync state."""
-
-    __table_args__ = (
-        Index("ix_telemetry_device_ts", "device_id", "timestamp_unix_ms"),
-        Index("ix_onsite_unsynced_id", "synced_at", "id"),
-    )
-
-    synced_at: Mapped[datetime | None] = mapped_column(
-        DateTime(timezone=True), nullable=True, default=None
-    )
-
-
-class ExternalBase(DeclarativeBase):
-    """Place 2 (external-postgres) declarative base for independent migrations."""
-
-
-class ExternalTelemetryReadingModel(TelemetryReadingMixin, ExternalBase):
-    """Place 2 persisted PZEM-004T reading."""

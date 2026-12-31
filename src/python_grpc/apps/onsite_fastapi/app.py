@@ -16,6 +16,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from python_grpc.apps.onsite_fastapi.config import OnsiteSettings, settings
 from python_grpc.apps.onsite_fastapi.grpc_forwarder import GrpcOutboundForwarder
 from python_grpc.apps.onsite_fastapi.hub import LocalPubSubHub, ingest_reading
+from python_grpc.apps.onsite_fastapi.repository import OnsitePostgresRepository
 from python_grpc.apps.onsite_fastapi.routers import (
     devices_router,
     health_router,
@@ -24,8 +25,6 @@ from python_grpc.apps.onsite_fastapi.routers import (
 from python_grpc.core.common.mqtt import AsyncMQTTConsumer
 from python_grpc.core.storage import (
     InMemoryTelemetryRepository,
-    OnsiteTelemetryReadingModel,
-    PostgresTelemetryRepository,
     TelemetryRepository,
 )
 
@@ -39,9 +38,7 @@ def create_app(app_settings: OnsiteSettings | None = None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(fastapi_app: FastAPI) -> AsyncGenerator[None]:
         repo: TelemetryRepository = (
-            PostgresTelemetryRepository(
-                cfg.database_url, model_cls=OnsiteTelemetryReadingModel
-            )
+            OnsitePostgresRepository(cfg.database_url)
             if cfg.database_url
             else InMemoryTelemetryRepository()
         )

@@ -1,15 +1,13 @@
-"""Storage backends and ORM models for telemetry persistence."""
+"""Shared storage backends, ORM mixin, and repository abstractions."""
 
+from python_grpc.core.storage.in_memory import InMemoryTelemetryRepository
 from python_grpc.core.storage.models import (
     Base,
-    ExternalBase,
-    ExternalTelemetryReadingModel,
-    OnsiteBase,
-    OnsiteTelemetryReadingModel,
+    TelemetryReadingMixin,
     TelemetryReadingModel,
 )
 from python_grpc.core.storage.repository import (
-    InMemoryTelemetryRepository,
+    BasePostgresTelemetryRepository,
     PostgresTelemetryRepository,
     TelemetryRepository,
     normalize_postgres_url,
@@ -17,12 +15,10 @@ from python_grpc.core.storage.repository import (
 
 __all__ = [
     "Base",
-    "ExternalBase",
-    "ExternalTelemetryReadingModel",
+    "BasePostgresTelemetryRepository",
     "InMemoryTelemetryRepository",
-    "OnsiteBase",
-    "OnsiteTelemetryReadingModel",
     "PostgresTelemetryRepository",
+    "TelemetryReadingMixin",
     "TelemetryReadingModel",
     "TelemetryRepository",
     "normalize_postgres_url",
