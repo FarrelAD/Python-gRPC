@@ -9,41 +9,9 @@ to explore how external REST clients interact with internal gRPC microservices.
 
 ## Architecture
 
-```mermaid
-flowchart LR
-    subgraph Microcontrollers["IoT Microcontrollers (dev / staging profile)"]
-        ESP32["ESP32 + PZEM-004T\n(apps/mqtt_sensor_node)\n[paho-mqtt]"]
-    end
+![Python-gRPC — PZEM-004t Microservices Architecture](docs/assets/architecture.svg)
 
-    subgraph MQTTBroker["MQTT Messaging Broker (Port 1883)"]
-        Broker["Eclipse Mosquitto\n(devices/+/telemetry)"]
-    end
-
-    subgraph Storage["Database & Migrations"]
-        Migrate["collector-migrate\n(Alembic Upgrade)"]
-        PG["PostgreSQL 18\n(core/storage/)"]
-        Migrate -.->|"Schema Migration"| PG
-    end
-
-    subgraph Collector["Telemetry Collector Service (Port 50051)"]
-        MQTTSub["Resilient MQTT Consumer\n(paho-mqtt + retry/TLS)"]
-        Serv["DeviceTelemetryServicer\n(Pub/Sub + Repository)"]
-        gRPCServer["gRPC Server (HTTP/2)\n(Port 50051)"]
-        MQTTSub -->|"Internal Ingest"| Serv
-        Serv <-->|"Persist / Query"| PG
-        Serv <--> gRPCServer
-    end
-
-    subgraph RESTConsumer["Web / Mobile / Dashboard"]
-        Caddy["Caddy Reverse Proxy\n(compose.prod.yaml / HTTPS)"]
-        REST["REST-to-gRPC Gateway\n(apps/rest_gateway)\n(FastAPI - Port 8000)"]
-        Caddy --> REST
-    end
-
-    ESP32 -->|"MQTT Publish (JSON)"| Broker
-    Broker -->|"MQTT Subscribe"| MQTTSub
-    REST ==>|"gRPC Unary, Batch & Query (HTTP/2)"| gRPCServer
-```
+> For a detailed breakdown of network isolation, port mappings, telemetry sequence flows, and instructions on editing the source diagram ([`docs/diagrams/architecture.drawio`](docs/diagrams/architecture.drawio)), see **[docs/architecture.md](docs/architecture.md)**.
 
 ### Key Features & Patterns Explored
 
@@ -117,6 +85,13 @@ src/python_grpc/
 migrations/                    # Alembic database migrations
   env.py                       # async Alembic migration runner
   versions/                    # versioned schema revisions
+docs/                          # Architecture & technical documentation
+  architecture.md              # Detailed architecture, sequence flows & editing guide
+  assets/
+    architecture.svg           # Self-contained rendered architecture diagram
+    logos/                     # Service logos used in documentation diagrams
+  diagrams/
+    architecture.drawio        # Editable Draw.io source diagram
 scripts/
   gen_proto.py                 # regenerate protobuf stubs from .proto
 tests/
