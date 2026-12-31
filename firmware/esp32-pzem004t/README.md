@@ -46,7 +46,7 @@ clang-format --dry-run --Werror firmware/esp32-pzem004t/src/main.cpp firmware/es
 
 ## Payload Contract
 
-Publishes JSON matching [`MQTTReadingPayload`](../../src/python_grpc/apps/collector/schemas.py) on `devices/<DEVICE_ID>/telemetry`:
+Publishes JSON matching [`MQTTReadingPayload`](../../src/python_grpc/core/common/schemas.py) on `devices/<DEVICE_ID>/telemetry`:
 
 ```json
 {
@@ -62,4 +62,4 @@ Publishes JSON matching [`MQTTReadingPayload`](../../src/python_grpc/apps/collec
 }
 ```
 
-When AC mains is disconnected, the PZEM-004T returns `NaN`. The firmware skips publishing those readings so the collector's `45.0–65.0 Hz` frequency validation does not reject them.
+When AC mains is disconnected, the PZEM-004T returns `NaN`. The firmware skips publishing those readings so the on-site backend's `45.0–65.0 Hz` frequency validation does not reject them.

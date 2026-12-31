@@ -14,7 +14,11 @@ The experiment models **two physically and network-separated places**:
    - External service outside the building network running a **gRPC Server** (`:50051`) to receive pushed telemetry from Place 1, plus an HTTP/REST API (fronted by **Caddy** HTTPS reverse proxy in production) consumed by **Web / Mobile client applications**.
 
 > [!NOTE]
-> **Dual Reverse Proxy (Production)**: In [`compose.prod.yaml`](../compose.prod.yaml), **Place 1** uses `onsite-caddy` ([`infrastructure/caddy/Caddyfile.onsite`](../infrastructure/caddy/Caddyfile.onsite), `--profile site`) with `tls internal` for same-origin LAN monitoring (`/api/*`, `/api/telemetry/live` SSE, `/docs`), while **Place 2** uses `caddy` ([`infrastructure/caddy/Caddyfile.external`](../infrastructure/caddy/Caddyfile.external), `--profile external`) to terminate public HTTPS (`external-service:8080`) **and** gRPC-over-TLS (`h2c://external-service:50051`).
+> **Dual Reverse Proxy, Auth, Outbox & Separate Migrations**:
+> - **Dual Caddy ([`compose.prod.yaml`](../compose.prod.yaml))**: Place 1 uses `onsite-caddy` ([`infrastructure/caddy/Caddyfile.onsite`](../infrastructure/caddy/Caddyfile.onsite), `--profile site`) with `tls internal` for same-origin LAN monitoring, while Place 2 uses `caddy` ([`infrastructure/caddy/Caddyfile.external`](../infrastructure/caddy/Caddyfile.external), `--profile external`) for public HTTPS (`external-service:8080`) **and** gRPC-over-TLS (`h2c://external-service:50051`).
+> - **Authentication**: Place 1 → Place 2 gRPC uses `GRPC_AUTH_TOKEN` (`authorization: Bearer` metadata validated by `ServerAuthInterceptor` with `hmac.compare_digest`), and `/api/*` endpoints support `API_AUTH_TOKEN` (`Bearer` / `X-API-Key`).
+> - **Outbox & Retries**: `onsite-fastapi` uses `tenacity` jittered exponential backoff + a PostgreSQL `synced_at` outbox so unsent readings survive container restarts.
+> - **Separate Migrations**: Place 1 (`alembic.onsite.ini` → `migrations/onsite/`) and Place 2 (`alembic.external.ini` → `migrations/external/`) evolve independently.
 
 ![Python-gRPC — PZEM-004t Microservices Architecture](assets/architecture.svg)
 
