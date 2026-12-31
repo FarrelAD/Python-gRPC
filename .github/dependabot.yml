@@ -23,6 +23,8 @@ updates:
     ignore:
       - dependency-name: "eclipse-mosquitto"
         update-types: ["version-update:semver-major"]
+      - dependency-name: "postgres"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: "pip"
     directory: "/"
