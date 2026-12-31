@@ -2,66 +2,105 @@
 
 ## Executive Summary
 
-`Python-gRPC` is a multi-tier IoT telemetry pipeline simulating **PZEM-004t** AC power meter readings from edge microcontrollers through an **Eclipse Mosquitto** MQTT broker into an async **gRPC Collector** backed by **PostgreSQL 18**. External web, mobile, and dashboard consumers interact with the system through a **FastAPI REST-to-gRPC Gateway**, fronted by a **Caddy** HTTPS reverse proxy in production.
+`Python-gRPC` is an experimental **two-site IoT electrical telemetry pipeline** built around **PZEM-004T** AC power meter readings, **MQTT**, **FastAPI**, **PostgreSQL 18**, and **gRPC (HTTP/2)**.
+
+The experiment models **two physically and network-separated places**:
+
+1. **Place 1 — Building Local Network (On-Site)**:
+   - Hardware: **ESP32 + Peacefair PZEM-004T** sensor nodes installed at the electrical panel.
+   - Local Server (same LAN as ESP32): **Eclipse Mosquitto** MQTT broker (`:1883`), a **Python FastAPI** backend for local ingestion/APIs, and a local **PostgreSQL 18** database storing all on-site telemetry.
+   - An outbound **gRPC client/forwarder** streams readings from Place 1 to Place 2 (`Option A: Outbound Push`, so the building network needs **no open inbound ports** behind NAT/firewalls).
+2. **Place 2 — Outside Network (External / Cloud Service)**:
+   - External service outside the building network running a **gRPC Server** (`:50051`) to receive pushed telemetry from Place 1, plus an HTTP/REST API (fronted by **Caddy** HTTPS reverse proxy in production) consumed by **Web / Mobile client applications**.
+
+> [!NOTE]
+> **Dual Reverse Proxy, Auth, Outbox & Separate Migrations**:
+> - **Dual Caddy ([`compose.prod.yaml`](../compose.prod.yaml))**: Place 1 uses `onsite-caddy` ([`infrastructure/caddy/Caddyfile.onsite`](../infrastructure/caddy/Caddyfile.onsite), `--profile site`) with `tls internal` for same-origin LAN monitoring, while Place 2 uses `caddy` ([`infrastructure/caddy/Caddyfile.external`](../infrastructure/caddy/Caddyfile.external), `--profile external`) for public HTTPS (`external-service:8080`) **and** gRPC-over-TLS (`h2c://external-service:50051`).
+> - **Authentication**: Place 1 → Place 2 gRPC uses `GRPC_AUTH_TOKEN` (`authorization: Bearer` metadata validated by `ServerAuthInterceptor` with `hmac.compare_digest`), and `/api/*` endpoints support `API_AUTH_TOKEN` (`Bearer` / `X-API-Key`).
+> - **Outbox & Retries**: `onsite-fastapi` uses `tenacity` jittered exponential backoff + a PostgreSQL `synced_at` outbox so unsent readings survive container restarts.
+> - **Separate Migrations**: Place 1 (`alembic.onsite.ini` → `migrations/onsite/`) and Place 2 (`alembic.external.ini` → `migrations/external/`) evolve independently.
 
 ![Python-gRPC — PZEM-004t Microservices Architecture](assets/architecture.svg)
 
 ---
 
-## Layered Architecture & Network Isolation
+## Target 2-Site Architecture & Network Isolation
 
-Docker Compose isolates traffic across two bridge networks defined in [`compose.yaml`](../compose.yaml):
+```mermaid
+flowchart LR
+    subgraph Place1["Place 1: Building Local Network (building-local-network)"]
+        direction LR
+        ESP["ESP32 + PZEM-004T<br/>(Hardware / Simulator)"] -->|MQTT :1883| Broker["Eclipse Mosquitto"]
+        Broker -->|MQTT| FastAPI["On-Site FastAPI<br/>+ gRPC Forwarder"]
+        FastAPI -->|async SQLAlchemy| PG[("Local PostgreSQL 18<br/>:5432")]
+        OC["onsite-caddy<br/>(LAN HTTPS tls internal)"] -->|"/api/* & /docs"| FastAPI
+    end
 
-| Tier | Network | Service | Port(s) | Role |
-|---|---|---|---|---|
-| **Edge** | `edge-tier-network` | `mqtt-sensor-node` (`dev`/`staging` profile) | — | Simulates ESP32 + PZEM-004T publishing JSON over MQTT |
-| **Edge / Bridge** | `edge-tier-network` + `cloud-tier-network` | `mqtt-broker` (`eclipse-mosquitto:2.0`) | `1883` | Receives `devices/+/telemetry` messages and fans out to subscribers |
-| **Cloud** | `cloud-tier-network` + `edge-tier-network` | `collector-service` (`apps/collector`) | `50051` | Embeds resilient `paho-mqtt` consumer, gRPC HTTP/2 server, and Pub/Sub hub |
-| **Cloud (Init)** | `cloud-tier-network` | `collector-migrate` | — | One-shot Alembic init job (`alembic upgrade head`) before collector starts |
-| **Persistence** | `cloud-tier-network` | `postgres` (`postgres:18-alpine`) | `5432` | Stores telemetry readings (`postgres_data` volume) via async SQLAlchemy + `psycopg` |
-| **Gateway** | `cloud-tier-network` | `rest-gateway` (`apps/rest_gateway`) | `8000` | FastAPI REST-to-gRPC gateway (`/api/telemetry`, `/health/live`, `/health/ready`) |
-| **Ingress (Prod)** | `cloud-tier-network` | `caddy` (`caddy:2.9-alpine` in `compose.prod.yaml`) | `80`, `443` | Automatic TLS termination and reverse proxy to `rest-gateway:8000` |
+    subgraph Place2["Place 2: Outside Network (external-network)"]
+        direction LR
+        Ext["External Service<br/>(gRPC h2c :50051 + FastAPI :8080)"]
+        Caddy["Caddy Proxy<br/>(HTTPS + gRPC TLS)"]
+        Client["Web / Mobile App"]
+        Ext <--> Caddy
+        Caddy <-->|HTTPS| Client
+    end
 
-### Environment Profiles
+    FastAPI ==>|"gRPC Outbound Push (TLS / HTTP/2)<br/>ReportReading"| Caddy
+```
 
-- **Base (`compose.yaml`)**: Defines all core services, health checks, and `edge-tier` / `cloud-tier` network isolation.
-- **Local Development (`compose.override.yaml`)**: Adds `develop.watch` hot-reload rules for `collector-service`, `rest-gateway`, and `mqtt-sensor-node`.
-- **Production (`compose.prod.yaml`)**: Binds `rest-gateway` to `127.0.0.1:8000` and exposes public HTTPS traffic exclusively through `caddy` using [`Caddyfile`](../Caddyfile).
+### Service Placement & Responsibilities
+
+| Place / Network | Service | Port(s) | Role |
+|---|---|---|---|
+| **Place 1** (`building-local-network`) | `esp32-pzem004t` / `mqtt-sensor-node` | — | Reads PZEM-004T metrics and publishes JSON to `devices/<id>/telemetry` over MQTT |
+| **Place 1** (`building-local-network`) | `mqtt-broker` (`eclipse-mosquitto:2.0`) | `1883` | Local LAN MQTT broker receiving ESP32 telemetry |
+| **Place 1** (`building-local-network`) | `onsite-fastapi` | `8000` | Local FastAPI server: ingests MQTT, persists to local PostgreSQL, exposes local LAN API, and pushes outbound via gRPC |
+| **Place 1** (`building-local-network`) | `onsite-migrate` | — | One-shot Alembic init job (`alembic upgrade head`) for Place 1's PostgreSQL |
+| **Place 1** (`building-local-network`) | `onsite-postgres` (`postgres:18-alpine`) | `5432` | On-site persistence of telemetry readings (`postgres_data` volume) |
+| **Place 2** (`external-network`) | `external-service` | `50051`, `8080` | Receives gRPC telemetry streams from Place 1 and serves REST/SSE endpoints to external clients |
+| **Place 2** (`external-network`) | `caddy` (`caddy:2.9-alpine`) | `80`, `443` | Automatic TLS termination and HTTPS reverse proxy for Web / Mobile apps |
 
 ---
 
-## Telemetry & Request Sequence Flows
+## Telemetry & Request Sequence Flows (Target 2-Site)
 
-The following sequence diagram illustrates both the **IoT ingestion path** (edge to database) and the **REST-to-gRPC query/command path** (consumer to collector):
+The sequence diagram below shows how telemetry moves from the building's **ESP32** into **local PostgreSQL**, crosses the network boundary via **outbound gRPC**, and reaches **Web / Mobile clients** outside:
 
 ```mermaid
 sequenceDiagram
     autonumber
-    participant ESP32 as "ESP32 Sensor (mqtt_sensor_node)"
-    participant Broker as "Eclipse Mosquitto (:1883)"
-    participant Collector as "Collector Service (:50051)"
-    participant PG as "PostgreSQL 18 (:5432)"
-    participant Caddy as "Caddy Proxy (:443)"
-    participant GW as "REST Gateway (:8000)"
-    participant Client as "Web / Mobile Client"
+    participant ESP32 as "ESP32 + PZEM-004T (Place 1)"
+    participant Broker as "Mosquitto :1883 (Place 1)"
+    participant LocalAPI as "On-Site FastAPI (Place 1)"
+    participant PG as "Local PostgreSQL :5432 (Place 1)"
+    participant ExtSvc as "External Service :50051 (Place 2)"
+    participant Caddy as "Caddy Proxy :443 (Place 2)"
+    participant Client as "Web / Mobile App"
 
-    Note over ESP32,PG: Asynchronous IoT Telemetry Ingestion Path
+    Note over ESP32,PG: Place 1 — On-Site Ingestion & Local Storage
     ESP32->>Broker: "Publish JSON to devices/+/telemetry"
-    Broker->>Collector: "Deliver MQTT message (paho-mqtt)"
-    Collector->>PG: "INSERT reading (async SQLAlchemy)"
-    PG-->>Collector: "Commit OK"
-    Collector-->>Collector: "Broadcast to live gRPC Subscribe() streams"
+    Broker->>LocalAPI: "Deliver MQTT message"
+    LocalAPI->>PG: "INSERT reading (async SQLAlchemy)"
+    PG-->>LocalAPI: "Commit OK"
 
-    Note over Client,PG: Synchronous REST-to-gRPC Query Path
-    Client->>Caddy: "GET /api/telemetry (HTTPS)"
-    Caddy->>GW: "Reverse proxy (HTTP :8000)"
-    GW->>Collector: "gRPC GetReadings() over HTTP/2"
-    Collector->>PG: "SELECT readings history"
-    PG-->>Collector: "Rows"
-    Collector-->>GW: "gRPC GetReadingsResponse"
-    GW-->>Caddy: "200 OK (JSON)"
+    Note over LocalAPI,ExtSvc: Cross-Network Transfer (Outbound gRPC Push, NAT-Friendly)
+    LocalAPI->>ExtSvc: "gRPC StreamTelemetry() / ReportReading() over HTTP/2"
+    ExtSvc-->>LocalAPI: "gRPC Ack"
+
+    Note over Client,ExtSvc: Place 2 — External Client Consumption
+    Client->>Caddy: "GET /api/telemetry or SSE stream (HTTPS)"
+    Caddy->>ExtSvc: "Reverse proxy (HTTP)"
+    ExtSvc-->>Caddy: "200 OK (JSON / SSE)"
     Caddy-->>Client: "200 OK (HTTPS)"
 ```
+
+---
+
+## Compose Files & Environment Profiles
+
+- **2-Site Stack ([`compose.yaml`](../compose.yaml))**: Runs the full 2-site implementation (`mqtt-broker`, `onsite-postgres`, `onsite-migrate`, `onsite-fastapi`, `external-postgres`, `external-migrate`, `external-service`, and `dev` profile `mqtt-sensor-node`).
+- **Local Development ([`compose.override.yaml`](../compose.override.yaml))**: Adds `develop.watch` hot-reload rules.
+- **Production ([`compose.prod.yaml`](../compose.prod.yaml))**: Adds site-scoped Caddy ingress proxies (`--profile site` using [`infrastructure/caddy/Caddyfile.onsite`](../infrastructure/caddy/Caddyfile.onsite) on Place 1; `--profile external` using [`infrastructure/caddy/Caddyfile.external`](../infrastructure/caddy/Caddyfile.external) on Place 2).
 
 ---
 

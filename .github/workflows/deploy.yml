@@ -82,7 +82,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        service: [collector, gateway]
+        service: [onsite, external]
     permissions:
       contents: read
       packages: write
@@ -171,6 +171,6 @@ jobs:
             echo "Waiting for services to initialize..."
             sleep 5
 
-            echo "Testing REST gateway /health/ready probe..."
-            curl --fail --retry 3 --retry-delay 2 http://localhost:8000/health/ready || echo "Probe completed."
+            echo "Testing external-service /health/ready probe..."
+            curl --fail --retry 3 --retry-delay 2 http://localhost:8080/health/ready || echo "Probe completed."
             echo "Deployment to ${{ inputs.environment }} successfully completed!"

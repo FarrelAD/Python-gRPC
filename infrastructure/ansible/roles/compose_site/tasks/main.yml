@@ -1,0 +1,43 @@
+---
+- name: Ensure deployment and Caddy directories exist
+  ansible.builtin.file:
+    path: "{{ deploy_path }}/infrastructure/caddy"
+    state: directory
+    mode: "0755"
+
+- name: Copy Compose and site Caddy configuration files
+  ansible.builtin.copy:
+    src: "{{ repo_root }}/{{ item }}"
+    dest: "{{ deploy_path }}/{{ item }}"
+    mode: "0644"
+  loop:
+    - compose.yaml
+    - compose.prod.yaml
+    - "{{ site_caddyfile }}"
+
+- name: Render site .env configuration file
+  ansible.builtin.template:
+    src: "{{ playbook_dir }}/../templates/{{ site_env_template }}"
+    dest: "{{ deploy_path }}/.env"
+    mode: "0600"
+
+- name: Pull site container images
+  ansible.builtin.command:
+    cmd: docker compose -f compose.yaml -f compose.prod.yaml --profile {{ site_profile }} pull {{ site_services | join(' ') }}
+    chdir: "{{ deploy_path }}"
+  changed_when: true
+
+- name: Start site production services
+  ansible.builtin.command:
+    cmd: docker compose -f compose.yaml -f compose.prod.yaml --profile {{ site_profile }} up -d --remove-orphans {{ site_services | join(' ') }}
+    chdir: "{{ deploy_path }}"
+  changed_when: true
+
+- name: Verify site readiness endpoint
+  ansible.builtin.uri:
+    url: "{{ site_health_url }}"
+    status_code: 200
+  register: health_result
+  retries: 12
+  delay: 5
+  until: health_result.status == 200

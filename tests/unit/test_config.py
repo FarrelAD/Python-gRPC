@@ -4,25 +4,27 @@ from __future__ import annotations
 
 import pytest
 
-from python_grpc.apps.collector.config import CollectorSettings
-from python_grpc.apps.rest_gateway.config import GatewaySettings
+from python_grpc.apps.external_service.config import ExternalSettings
+from python_grpc.apps.onsite_fastapi.config import OnsiteSettings
 
 
-def test_collector_settings_env_overrides(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("COLLECTOR_PORT", "50055")
+def test_onsite_settings_env_overrides(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("PORT", "8005")
     monkeypatch.setenv("MQTT_TLS_ENABLED", "true")
+    monkeypatch.setenv("EXTERNAL_GRPC_TARGET", "external.cloud.internal:50051")
     monkeypatch.setenv("UNRELATED_VAR", "ignored")
 
-    cfg = CollectorSettings(_env_file=None)
-    assert cfg.collector_port == 50055
+    cfg = OnsiteSettings(_env_file=None)
+    assert cfg.port == 8005
     assert cfg.mqtt_tls_enabled is True
     assert cfg.mqtt_topic == "devices/+/telemetry"
+    assert cfg.external_grpc_target == "external.cloud.internal:50051"
 
 
-def test_gateway_settings_env_overrides(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("GRPC_TARGET", "collector.internal:50051")
-    monkeypatch.setenv("GATEWAY_PORT", "9000")
+def test_external_settings_env_overrides(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("GRPC_PORT", "50055")
+    monkeypatch.setenv("HTTP_PORT", "9090")
 
-    cfg = GatewaySettings(_env_file=None)
-    assert cfg.grpc_target == "collector.internal:50051"
-    assert cfg.gateway_port == 9000
+    cfg = ExternalSettings(_env_file=None)
+    assert cfg.grpc_port == 50055
+    assert cfg.http_port == 9090

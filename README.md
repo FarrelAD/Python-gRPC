@@ -1,47 +1,48 @@
 # Python gRPC — PZEM-004t Experimental Microservices & Learning Lab
 
-A hands-on learning and experimental project exploring **gRPC in Python** using the async
-`grpc.aio` API. Built to understand how gRPC communication patterns work in practice,
-this project simulates an electrical device reading data from a **PZEM-004t** AC power
-meter (voltage, current, active power, energy, frequency, power factor) and streaming
-it over gRPC to a collector server, complemented by a **FastAPI REST-to-gRPC Gateway**
-to explore how external REST clients interact with internal gRPC microservices.
+A hands-on experimental project exploring **gRPC in Python** (`grpc.aio`) combined with an **ESP32 + Peacefair PZEM-004T** electrical monitoring system.
+
+### Experiment Context (2-Site Topology)
+
+This project models **two separate places/networks**:
+1. **Place 1 — Building Local Network (On-Site)**:
+   - `ESP32 + PZEM-004T` hardware publishes electrical telemetry over **MQTT** (`devices/<id>/telemetry`).
+   - A local server on the **same network** runs **Python FastAPI** + **PostgreSQL** to ingest and store telemetry data on-site, and pushes readings outbound over **gRPC**.
+2. **Place 2 — Outside Network (External / Cloud Service)**:
+   - An external service outside the building network receives telemetry over **gRPC** (`StreamTelemetry` / `ReportReading`) from Place 1 and exposes it to **web / mobile client apps**.
+
+> For the full 2-site architecture breakdown, dual-Caddy reverse proxy setup, and sequence flows, see **[docs/architecture.md](docs/architecture.md)**.
 
 ## Architecture
 
 ![Python-gRPC — PZEM-004t Microservices Architecture](docs/assets/architecture.svg)
 
-> For a detailed breakdown of network isolation, port mappings, telemetry sequence flows, and instructions on editing the source diagram ([`docs/diagrams/architecture.drawio`](docs/diagrams/architecture.drawio)), see **[docs/architecture.md](docs/architecture.md)**.
+> For the full 2-site architecture breakdown, network isolation (`building-local-network` vs. `external-network`), sequence flows, and instructions on editing [`docs/diagrams/architecture.drawio`](docs/diagrams/architecture.drawio), see **[docs/architecture.md](docs/architecture.md)**.
 
 ### Key Features & Patterns Explored
 
-- **IoT Protocol Integration**:
-  - **MQTT**: Lightweight pub/sub for resource-constrained microcontrollers (ESP32) reading PZEM-004T sensors (runs under Compose `dev` / `staging` profiles).
-  - **Resilient MQTT Ingestion**: Telemetry Collector embeds an MQTT consumer with background retry, optional TLS, and clean lifespan shutdown, feeding directly into the real-time pub/sub hub and database repository.
-  - **FastAPI REST Gateway**: Modular HTTP backend for external web/mobile dashboards and REST API consumers, including `GET /api/telemetry` history queries.
-- **PostgreSQL 18 & Alembic Migrations**:
-  - Async SQLAlchemy + `psycopg` persistence in `core/storage/`, with dedicated `collector-migrate` init container running Alembic migrations on startup.
-- **Pydantic v2 & `pydantic-settings`**:
-  - Strict Pydantic v2 schemas across `core/common/schemas.py`, `collector/schemas.py`, and `rest_gateway/schemas.py`, with environment-driven `BaseSettings` configured via `.env` (`.env.example`).
-- **gRPC Interceptors**:
-  - **Client-Side**: Injects distributed tracing headers (`x-request-id`) and `x-client-version`.
-  - **Server-Side**: Performance metrics logging (RPC duration, peer IP, status code) and unhandled exception recovery translating errors safely into gRPC status codes.
-- **Health Checking (gRPC & HTTP)**:
-  - `collector` exposes standard `grpc.health.v1` probes.
-  - `rest_gateway` exposes HTTP `/health/live` (liveness) and `/health/ready` (readiness) probes.
-- **Connection Resilience & Per-Service Packaging**:
-  - HTTP/2 keepalive pings (`grpc.keepalive_time_ms`), request deadlines, and auto-reconnects.
-  - Single `pyproject.toml` with per-service optional extras (`collector`, `gateway`, `sensor`, `all`) so containers and hosts only install what they need.
-- **Container Orchestration & VPS IaC**:
-  - Multi-file Docker Compose (`compose.yaml`, `compose.override.yaml` with `develop.watch`, and `compose.prod.yaml` with Caddy HTTPS reverse proxy) plus Ansible playbooks in [`infrastructure/ansible/`](infrastructure/ansible/README.md).
+- **2-Site Microservice Architecture**:
+  - **Place 1 (`onsite_fastapi`)**: Local FastAPI backend on the building LAN that embeds a resilient `paho-mqtt` consumer, persists readings to local **PostgreSQL 18**, serves local LAN monitoring (`/api/devices`, `/api/telemetry`, `/api/telemetry/summary`, `/api/telemetry/live` SSE), and pushes telemetry outbound over **gRPC** using **`tenacity`** jittered retries + a PostgreSQL **`synced_at` transactional outbox**.
+  - **Place 2 (`external_service`)**: External FastAPI backend embedding an async **`grpc.aio.Server`** (`:50051`) to receive pushed telemetry from Place 1, persisting to its own **PostgreSQL 18** database and serving Web/Mobile client APIs (`/api/devices`, `/api/telemetry`, `/api/telemetry/summary`, `/api/telemetry/live` SSE).
+- **Independent PostgreSQL 18 & Alembic Migrations**:
+  - Separate Alembic migration trees (`alembic.onsite.ini` → `migrations/onsite/` and `alembic.external.ini` → `migrations/external/`), run by `onsite-migrate` and `external-migrate` init containers.
+- **Security & Dual Reverse Proxy**:
+  - **gRPC & REST Auth**: `AuthClientInterceptor` + `ServerAuthInterceptor` (`GRPC_AUTH_TOKEN`, `hmac.compare_digest`) for Place 1 → Place 2 gRPC, plus `API_AUTH_TOKEN` (`Authorization: Bearer` / `X-API-Key`) for `/api/*`.
+  - **Dual Caddy**: `infrastructure/caddy/Caddyfile.onsite` (`tls internal` for Place 1 LAN) and `infrastructure/caddy/Caddyfile.external` (public HTTPS + gRPC-over-TLS `h2c://external-service:50051` for Place 2).
+- **Shared Pub/Sub, Health Probes & Packaging**:
+  - Bounded in-process [`TelemetryPubSubHub`](src/python_grpc/core/common/pubsub.py) for SSE and gRPC `Subscribe()`.
+  - Production `/health/live` and `/health/ready` probes with `Cache-Control: no-store`, 2s DB ping timeout, graceful shutdown `503` drain, and Place 1 `degraded` (`200 OK`) mode when MQTT or WAN is temporarily unavailable.
+  - Single `pyproject.toml` with per-service optional extras (`onsite`, `external`, `sensor`).
+- **Container Orchestration & 2-Site Ansible IaC**:
+  - Multi-file Docker Compose (`compose.yaml`, `compose.override.yaml`, `compose.prod.yaml` with `site` / `external` profiles) plus Ansible roles and playbooks in [`infrastructure/ansible/`](infrastructure/ansible/README.md).
 
 ### The five gRPC RPCs
 
 | RPC | Type | Direction | Meaning |
 |---|---|---|---|
-| `ReportReading` | unary-unary | client → server | device reports one reading, gets an `Ack` |
+| `ReportReading` | unary-unary | client → server | Place 1 pushes one reading, gets an `Ack` |
 | `ReportReadings` | client-streaming | client ⇉ server | batch upload, server replies with a `BatchSummary` |
-| `Subscribe` | server-streaming | server ⇉ client | collector streams live readings for a device |
+| `Subscribe` | server-streaming | server ⇉ client | server streams live readings for a device |
 | `StreamTelemetry` | bidi-streaming | client ⇄ server | continuous two-way exchange, ack per reading |
 | `GetReadings` | unary-unary | client → server | query persisted readings history from PostgreSQL / repository |
 
@@ -55,36 +56,45 @@ src/python_grpc/
     pzem_004t_pb2_grpc.py      # generated by scripts/gen_proto.py
   core/                        # shared core domain and infrastructure
     common/
+      auth.py                  # FastAPI Bearer / X-API-Key dependency
       config.py                # HTTP/2 keepalive & channel options
-      interceptors.py          # client & server interceptors (tracing, metrics)
-      schemas.py               # shared Pydantic v2 domain schemas
+      interceptors.py          # tracing, metrics, and gRPC Bearer auth interceptors
+      mqtt.py                  # resilient paho-mqtt subscriber (retry/TLS)
+      pubsub.py                # shared bounded in-process TelemetryPubSubHub
+      schemas.py               # shared Pydantic v2 domain & health schemas
+      servicer.py              # shared DeviceTelemetryServicer
     device/
       pzem_004t.py             # PZEM004TDevice hardware physics simulator
     storage/
-      models.py                # SQLAlchemy ORM models (TelemetryReadingModel)
-      repository.py            # async PostgreSQL + in-memory telemetry repositories
+      in_memory.py             # InMemoryTelemetryRepository (for unit tests)
+      migrations_runner.py     # shared async Alembic runner
+      models.py                # TelemetryReadingMixin & base ORM model
+      repository.py            # TelemetryRepository Protocol & BasePostgresTelemetryRepository
   apps/                        # autonomous deployable applications
-    collector/                 # Cloud-tier: Telemetry Collector Server (gRPC + Embedded MQTT)
-      app.py                   # gRPC server setup & entry orchestration
-      config.py                # CollectorSettings (pydantic-settings)
-      lifecycle.py             # async lifespan, DB engine & MQTT startup/shutdown
-      mqtt_consumer.py         # resilient paho-mqtt subscriber (retry/TLS)
-      schemas.py               # MQTT payload validation schemas
-      servicer.py              # gRPC servicer (pub/sub + repository persistence)
-      __main__.py              # CLI entry point (python -m python_grpc.apps.collector)
-    mqtt_sensor_node/          # Edge-tier: Microcontroller (ESP32) MQTT Sensor Node
+    onsite_fastapi/            # Place 1: Building LAN FastAPI + MQTT + Outbox + gRPC Push
+      app.py                   # FastAPI app factory, CORS, lifespan & CLI
+      config.py                # OnsiteSettings (pydantic-settings)
+      dependencies.py          # FastAPI Depends() helpers
+      grpc_forwarder.py        # tenacity + outbox outbound gRPC push worker
+      hub.py                   # ingestion & local Pub/Sub wiring
+      models.py                # OnsiteBase & OnsiteTelemetryReadingModel (synced_at)
+      repository.py            # OnsitePostgresRepository (list_unsynced / mark_synced)
+      routers/                 # health, devices, telemetry APIRouters
+      __main__.py              # CLI entry point (python -m python_grpc.apps.onsite_fastapi)
+    external_service/          # Place 2: External FastAPI + Embedded gRPC Server
+      app.py                   # FastAPI app factory, embedded grpc.aio.Server, lifespan & CLI
+      config.py                # ExternalSettings (pydantic-settings)
+      dependencies.py          # FastAPI Depends() helpers
+      models.py                # ExternalBase & ExternalTelemetryReadingModel
+      repository.py            # ExternalPostgresRepository
+      routers/                 # health, devices, telemetry APIRouters
+      __main__.py              # CLI entry point (python -m python_grpc.apps.external_service)
+    mqtt_sensor_node/          # Edge-tier: Simulated ESP32 MQTT Sensor Node
       app.py                   # sensor reading & MQTT JSON publishing loop
       __main__.py              # CLI entry point (python -m python_grpc.apps.mqtt_sensor_node)
-    rest_gateway/              # Consumer-tier: Modular FastAPI REST-to-gRPC Gateway
-      app.py                   # FastAPI app & lifespan
-      config.py                # GatewaySettings (pydantic-settings)
-      dependencies.py          # Dependency injection & gRPC stub resolver
-      schemas.py               # Pydantic models for REST validation
-      routers/                 # Modular APIRouters (telemetry, health)
-      __main__.py              # CLI entry point (python -m python_grpc.apps.rest_gateway)
-migrations/                    # Alembic database migrations
-  env.py                       # async Alembic migration runner
-  versions/                    # versioned schema revisions
+migrations/                    # Separate Alembic database migrations
+  onsite/                      # Place 1 migrations (alembic.onsite.ini)
+  external/                    # Place 2 migrations (alembic.external.ini)
 docs/                          # Architecture & technical documentation
   architecture.md              # Detailed architecture, sequence flows & editing guide
   assets/
@@ -99,23 +109,24 @@ tests/
     test_config.py
     test_cross_host.py
     test_device.py
-    test_gateway.py
     test_health_and_interceptors.py
     test_mqtt_pipeline.py
     test_storage.py
     test_telemetry.py
+    test_two_site_services.py
   integration/                 # Docker Testcontainers integration tests (-m integration)
     test_compose_e2e.py
     test_mqtt_broker_integration.py
     test_postgres_integration.py
 infrastructure/
-  ansible/                     # VPS bootstrap & deployment playbooks (see README.md)
-alembic.ini                    # Alembic configuration
-Caddyfile                      # Caddy HTTPS reverse proxy config for production
+  ansible/                     # 2-site VPS/LAN bootstrap & deploy roles/playbooks
+  caddy/                       # Dual-site Caddy configs (Caddyfile.onsite, Caddyfile.external)
+alembic.onsite.ini             # Place 1 Alembic configuration
+alembic.external.ini           # Place 2 Alembic configuration
 Dockerfile                     # multi-app container build (SERVICE_EXTRAS arg)
-compose.yaml                   # base multi-network stack (PostgreSQL, Mosquitto, Collector, Gateway)
-compose.override.yaml          # local dev overrides (develop.watch & exposed ports)
-compose.prod.yaml              # production overrides (GHCR images & Caddy HTTPS proxy)
+compose.yaml                   # 2-site stack (Mosquitto, Place 1 & Place 2 Postgres + FastAPI)
+compose.override.yaml          # local dev overrides (develop.watch)
+compose.prod.yaml              # production overrides (site/external Caddy profiles)
 .env.example                   # environment variable template
 .python-version                # pinned Python version (3.14)
 .pre-commit-config.yaml        # Ruff & Pyrefly pre-commit hooks
@@ -140,16 +151,16 @@ poetry run pre-commit install
 
 ### Option A: Running via Poetry locally
 
-#### 1. Start the Telemetry Collector Server (Terminal 1)
+#### 1. Start the Place 2 External Service (Terminal 1)
 ```bash
-poetry run python -m python_grpc.apps.collector --host 0.0.0.0 --port 50051 --mqtt-host localhost --mqtt-port 1883
+poetry run python -m python_grpc.apps.external_service --grpc-host 0.0.0.0 --grpc-port 50051 --http-host 0.0.0.0 --http-port 8080
 ```
 
-#### 2. Start the REST-to-gRPC Gateway (Terminal 2)
+#### 2. Start the Place 1 On-Site FastAPI Server (Terminal 2)
 ```bash
-poetry run python -m python_grpc.apps.rest_gateway --host 0.0.0.0 --port 8000 --grpc-target localhost:50051
+poetry run python -m python_grpc.apps.onsite_fastapi --host 0.0.0.0 --port 8000 --mqtt-host localhost --mqtt-port 1883 --external-grpc-target localhost:50051
 ```
-Open your browser at `http://localhost:8000/docs` to test Swagger UI or send a cURL request:
+Open your browser at `http://localhost:8000/docs` (Place 1) or `http://localhost:8080/docs` (Place 2) to test Swagger UI, or send a cURL request to Place 1:
 ```bash
 curl -X POST "http://localhost:8000/api/telemetry" \
   -H "Content-Type: application/json" \
@@ -170,6 +181,16 @@ Spin up the entire microservice topology (Mosquitto MQTT broker, Collector with 
 docker compose --profile dev up --build
 ```
 
+### Option C: Real Hardware Edge Node (ESP32 + PZEM-004T)
+For a production-like edge setup, flash the PlatformIO firmware in [`firmware/esp32-pzem004t/`](firmware/esp32-pzem004t/README.md) onto an `ESP32-D0WD-V3` wired to a Peacefair PZEM-004T v3.0, and run Docker Compose **without** `--profile dev` (or point both the ESP32 and `onsite-fastapi` to your authenticated MQTT broker via `.env` and `firmware/esp32-pzem004t/include/edge_config.h`):
+```bash
+# Start backend stack without the simulated Python sensor node
+docker compose up -d
+
+# Build & flash ESP32 firmware
+pio run -d firmware/esp32-pzem004t -t upload -t monitor
+```
+
 ## Running Tests
 
 ```bash
@@ -180,15 +201,15 @@ poetry run pytest -v --cov=python_grpc
 poetry run pytest -m integration -v
 ```
 
-Tests include **47** fast unit/in-process tests in `tests/unit/` and **4** Docker Testcontainers integration tests in `tests/integration/`:
+Tests include **45** fast unit/in-process tests in `tests/unit/` and **3** Docker Testcontainers integration test modules in `tests/integration/`:
 - **Unit & in-process (`tests/unit/`)**:
   - Sensor physics and energy accumulation ([`test_device.py`](tests/unit/test_device.py))
   - Pydantic settings and environment configuration ([`test_config.py`](tests/unit/test_config.py))
   - All gRPC streaming patterns and `GetReadings` ([`test_telemetry.py`](tests/unit/test_telemetry.py))
   - Cross-host multi-client pub/sub broadcasting & disconnect resilience ([`test_cross_host.py`](tests/unit/test_cross_host.py))
   - Standard gRPC Health Checking (`grpc.health.v1`) & Interceptors ([`test_health_and_interceptors.py`](tests/unit/test_health_and_interceptors.py))
-  - FastAPI REST-to-gRPC forwarding, history queries & `/health/live` / `/health/ready` ([`test_gateway.py`](tests/unit/test_gateway.py))
-  - Simulated ESP32 MQTT pub/sub ingestion into gRPC Collector ([`test_mqtt_pipeline.py`](tests/unit/test_mqtt_pipeline.py))
+  - 2-Site `onsite_fastapi` ↔ `external_service` gRPC push, `tenacity` + outbox recovery, client endpoints, health probes, and auth ([`test_two_site_services.py`](tests/unit/test_two_site_services.py))
+  - Simulated ESP32 MQTT pub/sub ingestion into `DeviceTelemetryServicer` ([`test_mqtt_pipeline.py`](tests/unit/test_mqtt_pipeline.py))
   - Telemetry repository & storage layer ([`test_storage.py`](tests/unit/test_storage.py))
 - **Integration (`tests/integration/`, requires Docker)**:
   - Real Eclipse Mosquitto broker ingestion ([`test_mqtt_broker_integration.py`](tests/integration/test_mqtt_broker_integration.py))
@@ -266,11 +287,11 @@ The repository includes preconfigured GitHub Actions workflows in `.github/workf
      - `run_tests`: Boolean toggle to run or skip pre-deploy checks.
      - `deploy_tag`: Optional specific image tag or commit SHA.
    - **Job 1 (`verify-tests`)**: Runs strict type checks (`pyrefly`) and the automated unit test suite (conditional).
-   - **Job 2 (`build-and-push`)**: Validates `compose.yaml` + `compose.prod.yaml`, builds per-service multi-architecture images (`linux/amd64`, `linux/arm64`) with `SERVICE_EXTRAS` (`collector`, `gateway`), and pushes to **GHCR** (`ghcr.io/<owner>/<repo>-collector` and `ghcr.io/<owner>/<repo>-gateway`).
+   - **Job 2 (`build-and-push`)**: Validates `compose.yaml` + `compose.prod.yaml`, builds per-service multi-architecture images (`linux/amd64`, `linux/arm64`) with `SERVICE_EXTRAS` (`onsite`, `external`), and pushes to **GHCR** (`ghcr.io/<owner>/<repo>-onsite` and `ghcr.io/<owner>/<repo>-external`).
    - **Job 3 (`deploy-remote`)**: Connects via SSH to the remote host, pulls pre-built images with `docker compose -f compose.yaml -f compose.prod.yaml pull`, restarts services with `docker compose -f compose.yaml -f compose.prod.yaml up -d --remove-orphans`, and verifies service health with a live HTTP `/health/ready` probe.
 
 3. **VPS Infrastructure as Code (`infrastructure/ansible/`)**:
-   - Provides Ansible playbooks (`bootstrap.yml` and `deploy.yml`) to provision a fresh VPS with Docker and deploy the production stack (`compose.yaml` + `compose.prod.yaml` + `Caddyfile`). See [`infrastructure/ansible/README.md`](infrastructure/ansible/README.md).
+   - Provides Ansible playbooks (`bootstrap.yml` and `deploy.yml`) to provision a fresh VPS with Docker and deploy the Place 2 production stack (`compose.yaml` + `compose.prod.yaml` + `infrastructure/caddy/Caddyfile.external`). See [`infrastructure/ansible/README.md`](infrastructure/ansible/README.md).
 
 ### Target Server GitHub Secrets
 To deploy to a remote server, configure these in **Settings -> Secrets and variables -> Actions**:

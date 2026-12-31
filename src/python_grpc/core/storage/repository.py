@@ -1,11 +1,11 @@
-"""Telemetry persistence repositories (in-memory and async SQLAlchemy + PostgreSQL)."""
+"""Shared telemetry repository protocol and async PostgreSQL base repository."""
 
 from __future__ import annotations
 
 from collections.abc import Sequence
-from typing import Protocol
+from typing import Any, Protocol
 
-from sqlalchemy import select, text
+from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
     AsyncSession,
@@ -13,6 +13,8 @@ from sqlalchemy.ext.asyncio import (
     create_async_engine,
 )
 
+from python_grpc.core.common.schemas import TelemetrySummaryResponse
+from python_grpc.core.storage.in_memory import compute_summary
 from python_grpc.core.storage.models import TelemetryReadingModel
 from python_grpc.proto import pzem_004t_pb2
 
@@ -35,54 +37,51 @@ class TelemetryRepository(Protocol):
     ) -> int: ...
 
     async def list_readings(
-        self, device_id: str | None = None, limit: int = 50
+        self,
+        device_id: str | None = None,
+        limit: int = 50,
+        *,
+        start_ms: int | None = None,
+        end_ms: int | None = None,
+        offset: int = 0,
     ) -> list[pzem_004t_pb2.ReadingReport]: ...
+
+    async def list_devices(self) -> list[pzem_004t_pb2.ReadingReport]: ...
+
+    async def get_latest_reading(
+        self, device_id: str
+    ) -> pzem_004t_pb2.ReadingReport | None: ...
+
+    async def get_summary(
+        self,
+        device_id: str | None = None,
+        *,
+        start_ms: int | None = None,
+        end_ms: int | None = None,
+    ) -> TelemetrySummaryResponse: ...
+
+    async def list_unsynced(
+        self, limit: int = 100
+    ) -> list[tuple[int, pzem_004t_pb2.ReadingReport]]: ...
+
+    async def mark_synced(self, reading_id: int) -> None: ...
 
     async def ping(self) -> bool: ...
 
     async def close(self) -> None: ...
 
 
-class InMemoryTelemetryRepository:
-    """In-memory telemetry store used for unit tests and ephemeral runs."""
+class BasePostgresTelemetryRepository:
+    """Shared async SQLAlchemy + psycopg PostgreSQL telemetry repository."""
 
-    def __init__(self) -> None:
-        self._readings: list[pzem_004t_pb2.ReadingReport] = []
-
-    @property
-    def readings(self) -> list[pzem_004t_pb2.ReadingReport]:
-        return self._readings
-
-    async def save_reading(self, report: pzem_004t_pb2.ReadingReport) -> int:
-        self._readings.append(report)
-        return len(self._readings)
-
-    async def save_readings(
-        self, reports: Sequence[pzem_004t_pb2.ReadingReport]
-    ) -> int:
-        self._readings.extend(reports)
-        return len(reports)
-
-    async def list_readings(
-        self, device_id: str | None = None, limit: int = 50
-    ) -> list[pzem_004t_pb2.ReadingReport]:
-        items = self._readings
-        if device_id:
-            items = [r for r in items if r.device_id == device_id]
-        return list(reversed(items))[:limit]
-
-    async def ping(self) -> bool:
-        return True
-
-    async def close(self) -> None:
-        return None
-
-
-class PostgresTelemetryRepository:
-    """Async SQLAlchemy + psycopg PostgreSQL telemetry repository."""
-
-    def __init__(self, database_url: str) -> None:
+    def __init__(
+        self,
+        database_url: str,
+        *,
+        model_cls: type[Any] = TelemetryReadingModel,
+    ) -> None:
         self._database_url: str = normalize_postgres_url(database_url)
+        self._model_cls: type[Any] = model_cls
         self._engine: AsyncEngine = create_async_engine(
             self._database_url,
             pool_pre_ping=True,
@@ -94,10 +93,10 @@ class PostgresTelemetryRepository:
 
     async def save_reading(self, report: pzem_004t_pb2.ReadingReport) -> int:
         async with self._session_factory() as session:
-            row = TelemetryReadingModel.from_proto(report)
+            row = self._model_cls.from_proto(report)
             session.add(row)
             await session.commit()
-            return row.id
+            return int(row.id)
 
     async def save_readings(
         self, reports: Sequence[pzem_004t_pb2.ReadingReport]
@@ -105,23 +104,103 @@ class PostgresTelemetryRepository:
         if not reports:
             return 0
         async with self._session_factory() as session:
-            rows = [TelemetryReadingModel.from_proto(r) for r in reports]
+            rows = [self._model_cls.from_proto(r) for r in reports]
             session.add_all(rows)
             await session.commit()
             return len(rows)
 
     async def list_readings(
-        self, device_id: str | None = None, limit: int = 50
+        self,
+        device_id: str | None = None,
+        limit: int = 50,
+        *,
+        start_ms: int | None = None,
+        end_ms: int | None = None,
+        offset: int = 0,
     ) -> list[pzem_004t_pb2.ReadingReport]:
+        m = self._model_cls
         async with self._session_factory() as session:
-            stmt = select(TelemetryReadingModel).order_by(
-                TelemetryReadingModel.id.desc()
-            )
+            stmt = select(m).order_by(m.id.desc())
             if device_id:
-                stmt = stmt.where(TelemetryReadingModel.device_id == device_id)
-            stmt = stmt.limit(limit)
+                stmt = stmt.where(m.device_id == device_id)
+            if start_ms is not None:
+                stmt = stmt.where(m.timestamp_unix_ms >= start_ms)
+            if end_ms is not None:
+                stmt = stmt.where(m.timestamp_unix_ms <= end_ms)
+            stmt = stmt.offset(offset).limit(limit)
             result = await session.scalars(stmt)
             return [row.to_proto() for row in result.all()]
+
+    async def list_devices(self) -> list[pzem_004t_pb2.ReadingReport]:
+        m = self._model_cls
+        async with self._session_factory() as session:
+            latest_ids = (
+                select(func.max(m.id).label("max_id")).group_by(m.device_id).subquery()
+            )
+            stmt = (
+                select(m)
+                .join(latest_ids, m.id == latest_ids.c.max_id)
+                .order_by(m.device_id.asc())
+            )
+            result = await session.scalars(stmt)
+            return [row.to_proto() for row in result.all()]
+
+    async def get_latest_reading(
+        self, device_id: str
+    ) -> pzem_004t_pb2.ReadingReport | None:
+        m = self._model_cls
+        async with self._session_factory() as session:
+            stmt = (
+                select(m).where(m.device_id == device_id).order_by(m.id.desc()).limit(1)
+            )
+            row = await session.scalar(stmt)
+            return row.to_proto() if row is not None else None
+
+    async def get_summary(
+        self,
+        device_id: str | None = None,
+        *,
+        start_ms: int | None = None,
+        end_ms: int | None = None,
+    ) -> TelemetrySummaryResponse:
+        m = self._model_cls
+        async with self._session_factory() as session:
+            stmt = select(
+                func.count(m.id),
+                func.avg(m.voltage),
+                func.avg(m.current),
+                func.avg(m.active_power),
+                func.max(m.active_power),
+                func.min(m.energy),
+                func.max(m.energy),
+            )
+            if device_id:
+                stmt = stmt.where(m.device_id == device_id)
+            if start_ms is not None:
+                stmt = stmt.where(m.timestamp_unix_ms >= start_ms)
+            if end_ms is not None:
+                stmt = stmt.where(m.timestamp_unix_ms <= end_ms)
+            row = (await session.execute(stmt)).one()
+            count = int(row[0] or 0)
+            if count == 0:
+                return compute_summary([], device_id)
+            return TelemetrySummaryResponse(
+                device_id=device_id,
+                count=count,
+                avg_voltage=round(float(row[1] or 0.0), 3),
+                avg_current=round(float(row[2] or 0.0), 3),
+                avg_active_power=round(float(row[3] or 0.0), 3),
+                max_active_power=round(float(row[4] or 0.0), 3),
+                energy_delta_kwh=round(float(row[6] or 0.0) - float(row[5] or 0.0), 4),
+            )
+
+    async def list_unsynced(
+        self, limit: int = 100
+    ) -> list[tuple[int, pzem_004t_pb2.ReadingReport]]:
+        return []
+
+    async def mark_synced(self, reading_id: int) -> None:
+        return None
 
     async def ping(self) -> bool:
         try:
@@ -133,3 +212,6 @@ class PostgresTelemetryRepository:
 
     async def close(self) -> None:
         await self._engine.dispose()
+
+
+PostgresTelemetryRepository = BasePostgresTelemetryRepository

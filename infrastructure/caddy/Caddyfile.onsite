@@ -1,0 +1,13 @@
+# Place 1 (Building LAN) Reverse Proxy for Local Monitoring UI + On-Site FastAPI.
+# Uses `tls internal` so LAN HTTPS works without public internet or Let's Encrypt.
+{$ONSITE_DOMAIN:localhost} {
+	tls internal
+
+	reverse_proxy /api/* onsite-fastapi:8000 {
+		flush_interval -1
+	}
+
+	reverse_proxy /health/* onsite-fastapi:8000
+	reverse_proxy /docs* onsite-fastapi:8000
+	reverse_proxy /openapi.json onsite-fastapi:8000
+}

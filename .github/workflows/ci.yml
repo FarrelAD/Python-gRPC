@@ -127,3 +127,39 @@ jobs:
 
       - name: Run Testcontainers integration suite
         run: poetry run pytest -m integration -v
+
+  firmware:
+    name: Firmware Lint, Test & Build (PlatformIO)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version-file: ".python-version"
+
+      - name: Install PlatformIO, clang-format, and cppcheck
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang-format cppcheck
+          pip install --no-cache-dir platformio
+
+      - name: Check C++ formatting (clang-format)
+        run: |
+          clang-format --dry-run --Werror \
+            firmware/esp32-pzem004t/src/main.cpp \
+            firmware/esp32-pzem004t/lib/telemetry_core/telemetry_core.h \
+            firmware/esp32-pzem004t/lib/telemetry_core/telemetry_core.cpp \
+            firmware/esp32-pzem004t/test/test_telemetry_core/test_main.cpp
+
+      - name: Run host-side C++ unit tests (Unity)
+        run: pio test -d firmware/esp32-pzem004t -e native
+
+      - name: Run static analysis (cppcheck)
+        run: pio check -d firmware/esp32-pzem004t -e esp32dev --fail-on-defect=medium
+
+      - name: Build ESP32 firmware
+        run: pio run -d firmware/esp32-pzem004t -e esp32dev

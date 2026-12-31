@@ -1,26 +1,25 @@
-"""SQLAlchemy ORM models for telemetry persistence."""
+"""Shared SQLAlchemy ORM mixin and default telemetry model."""
 
 from __future__ import annotations
 
 from datetime import datetime
+from typing import Self
 
 from sqlalchemy import BigInteger, DateTime, Float, Index, String, func
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+from sqlalchemy.orm import DeclarativeBase, Mapped, declared_attr, mapped_column
 
 from python_grpc.proto import pzem_004t_pb2
 
 
-class Base(DeclarativeBase):
-    """SQLAlchemy declarative base for telemetry models."""
-
-
-class TelemetryReadingModel(Base):
-    """Persisted PZEM-004T electrical reading."""
+class TelemetryReadingMixin:
+    """Shared PZEM-004T electrical reading columns and protobuf conversions."""
 
     __tablename__ = "telemetry_readings"
-    __table_args__ = (
-        Index("ix_telemetry_device_ts", "device_id", "timestamp_unix_ms"),
-    )
+
+    @declared_attr.directive
+    @classmethod
+    def __table_args__(cls) -> tuple[Index, ...]:
+        return (Index("ix_telemetry_device_ts", "device_id", "timestamp_unix_ms"),)
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
     device_id: Mapped[str] = mapped_column(String(128), nullable=False)
@@ -37,18 +36,18 @@ class TelemetryReadingModel(Base):
     )
 
     @classmethod
-    def from_proto(cls, report: pzem_004t_pb2.ReadingReport) -> TelemetryReadingModel:
-        return cls(
-            device_id=report.device_id,
-            device_type=report.device_type,
-            timestamp_unix_ms=report.timestamp_unix_ms,
-            voltage=report.voltage,
-            current=report.current,
-            active_power=report.active_power,
-            energy=report.energy,
-            frequency=report.frequency,
-            power_factor=report.power_factor,
-        )
+    def from_proto(cls, report: pzem_004t_pb2.ReadingReport) -> Self:
+        obj = cls()
+        obj.device_id = report.device_id
+        obj.device_type = report.device_type
+        obj.timestamp_unix_ms = report.timestamp_unix_ms
+        obj.voltage = report.voltage
+        obj.current = report.current
+        obj.active_power = report.active_power
+        obj.energy = report.energy
+        obj.frequency = report.frequency
+        obj.power_factor = report.power_factor
+        return obj
 
     def to_proto(self) -> pzem_004t_pb2.ReadingReport:
         return pzem_004t_pb2.ReadingReport(
@@ -62,3 +61,11 @@ class TelemetryReadingModel(Base):
             frequency=self.frequency,
             power_factor=self.power_factor,
         )
+
+
+class Base(DeclarativeBase):
+    """Default SQLAlchemy declarative base."""
+
+
+class TelemetryReadingModel(TelemetryReadingMixin, Base):
+    """Default persisted PZEM-004T electrical reading."""

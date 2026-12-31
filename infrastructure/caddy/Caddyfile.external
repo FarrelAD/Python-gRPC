@@ -1,0 +1,13 @@
+# Place 2 (Outside Network) Reverse Proxy:
+#   1. Public HTTPS REST / SSE API for Web & Mobile clients
+#   2. gRPC-over-TLS (h2c backend) for Place 1 -> Place 2 WAN telemetry push
+
+{$DOMAIN:localhost} {
+	reverse_proxy external-service:8080 {
+		flush_interval -1
+	}
+}
+
+{$GRPC_DOMAIN:grpc.localhost} {
+	reverse_proxy h2c://external-service:50051
+}
