@@ -20,7 +20,7 @@ The experiment models **two physically and network-separated places** (multiple 
 > - **Outbox & Retries**: `onsite-fastapi` uses `tenacity` jittered exponential backoff + a PostgreSQL `synced_at` outbox so unsent readings survive container restarts.
 > - **Separate Migrations**: Place 1 (`alembic.onsite.ini` → `migrations/onsite/`) and Place 2 (`alembic.external.ini` → `migrations/external/`) evolve independently.
 
-![Python-gRPC — PZEM-004t Microservices Architecture](assets/architecture.svg)
+![OyiVolt MBEM — PZEM-004t Microservices Architecture](assets/architecture.svg)
 
 ---
 
@@ -28,7 +28,7 @@ The experiment models **two physically and network-separated places** (multiple 
 
 While the diagram above shows the **logical Docker Compose service topology** (containers, internal DNS aliases, and protocol flows), the diagram below—modeled after **Cisco Packet Tracer's Physical Workspace**—shows **where hardware physically lives** across rooms, racks, physical cabling/RF media, and site boundaries:
 
-![Python-gRPC — Physical Architecture & Deployment Boundaries](assets/physical-architecture.svg)
+![OyiVolt MBEM — Physical Architecture & Deployment Boundaries](assets/physical-architecture.svg)
 
 | Physical Space / Boundary | Physical Hardware & Mounting | Physical Media & Security Perimeter |
 |---|---|---|
