@@ -17,13 +17,13 @@ pytestmark = pytest.mark.integration
 
 
 def _wait_for_http_ready(base_url: str, timeout_s: float = 60.0) -> httpx.Response:
-    """Poll /health/ready until the containerized service reports 200 OK."""
+    """Poll /health/ready until the containerized service reports ready."""
     deadline = time.monotonic() + timeout_s
     last_error: Exception | None = None
     while time.monotonic() < deadline:
         try:
             resp = httpx.get(f"{base_url}/health/ready", timeout=2.0)
-            if resp.status_code == 200:
+            if resp.status_code == 200 and resp.json().get("status") == "ready":
                 return resp
         except httpx.HTTPError as exc:
             last_error = exc
@@ -53,10 +53,6 @@ def test_compose_stack_end_to_end(monkeypatch: pytest.MonkeyPatch) -> None:
         ext_ready = _wait_for_http_ready(ext_url, timeout_s=60.0)
         assert ext_ready.status_code == 200
         assert ext_ready.json()["status"] == "ready"
-
-        onsite_ready = _wait_for_http_ready(onsite_url, timeout_s=60.0)
-        assert onsite_ready.status_code == 200
-        assert onsite_ready.json()["status"] == "ready"
 
         # Verify external-service embedded gRPC health
         grpc_host = compose.get_service_host("external-service", 50051)
@@ -113,6 +109,10 @@ def test_compose_stack_end_to_end(monkeypatch: pytest.MonkeyPatch) -> None:
             time.sleep(1.0)
         assert len(mqtt_history) >= 1
         assert mqtt_history[0]["device_id"] == "ESP32-PZEM-01"
+
+        onsite_ready = _wait_for_http_ready(onsite_url, timeout_s=60.0)
+        assert onsite_ready.status_code == 200
+        assert onsite_ready.json()["status"] == "ready"
 
         # Verify live SSE streaming on Place 2 triggered by Place 1 POST
         sse_reading = {**reading, "device_id": "E2E-SSE-01", "voltage": 234.5}
