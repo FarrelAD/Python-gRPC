@@ -15,7 +15,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from python_grpc.apps.onsite_fastapi.config import OnsiteSettings, settings
 from python_grpc.apps.onsite_fastapi.grpc_forwarder import GrpcOutboundForwarder
-from python_grpc.apps.onsite_fastapi.hub import LocalPubSubHub, ingest_reading
+from python_grpc.apps.onsite_fastapi.hub import ingest_reading
 from python_grpc.apps.onsite_fastapi.repository import OnsitePostgresRepository
 from python_grpc.apps.onsite_fastapi.routers import (
     devices_router,
@@ -23,6 +23,7 @@ from python_grpc.apps.onsite_fastapi.routers import (
     telemetry_router,
 )
 from python_grpc.core.common.mqtt import AsyncMQTTConsumer
+from python_grpc.core.common.pubsub import TelemetryPubSubHub
 from python_grpc.core.storage import (
     InMemoryTelemetryRepository,
     TelemetryRepository,
@@ -42,7 +43,7 @@ def create_app(app_settings: OnsiteSettings | None = None) -> FastAPI:
             if cfg.database_url
             else InMemoryTelemetryRepository()
         )
-        hub = LocalPubSubHub()
+        hub = TelemetryPubSubHub()
         forwarder: GrpcOutboundForwarder | None = (
             GrpcOutboundForwarder(
                 cfg.external_grpc_target,

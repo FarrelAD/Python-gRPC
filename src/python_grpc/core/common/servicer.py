@@ -15,12 +15,12 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
-from collections import defaultdict
 from collections.abc import AsyncIterator
 from typing import override
 
 import grpc
 
+from python_grpc.core.common.pubsub import TelemetryPubSubHub
 from python_grpc.core.storage import (
     InMemoryTelemetryRepository,
     TelemetryRepository,
@@ -61,9 +61,13 @@ class DeviceTelemetryServicer(pzem_004t_pb2_grpc.DeviceTelemetryServicer):
         self._repository: TelemetryRepository = (
             repository if repository is not None else InMemoryTelemetryRepository()
         )
-        self._subscribers: dict[
-            str, set[asyncio.Queue[pzem_004t_pb2.ReadingReport]]
-        ] = defaultdict(set)
+        self._hub = TelemetryPubSubHub()
+
+    @property
+    def _subscribers(
+        self,
+    ) -> dict[str, set[asyncio.Queue[pzem_004t_pb2.ReadingReport]]]:
+        return self._hub.subscribers
 
     @property
     def readings(self) -> list[pzem_004t_pb2.ReadingReport]:
@@ -73,15 +77,7 @@ class DeviceTelemetryServicer(pzem_004t_pb2_grpc.DeviceTelemetryServicer):
 
     def _broadcast(self, report: pzem_004t_pb2.ReadingReport) -> None:
         """Distribute a live reading to all active subscribers for the device or wildcard."""
-        device_subscribers = self._subscribers.get(report.device_id, set())
-        wildcard_subscribers = self._subscribers.get("*", set())
-        for q in device_subscribers | wildcard_subscribers:
-            try:
-                q.put_nowait(report)
-            except asyncio.QueueFull:
-                logger.warning(
-                    "Subscriber queue full, dropping reading for %s", report.device_id
-                )
+        self._hub.publish(report)
 
     def ingest_reading(self, report: pzem_004t_pb2.ReadingReport) -> pzem_004t_pb2.Ack:
         """Ingest a reading synchronously (for in-memory/unit test callers) and broadcast."""
@@ -129,19 +125,8 @@ class DeviceTelemetryServicer(pzem_004t_pb2_grpc.DeviceTelemetryServicer):
         self, device_id: str = "*"
     ) -> AsyncIterator[pzem_004t_pb2.ReadingReport]:
         """Yield live readings for a device_id (or '*' for all) from the Pub/Sub hub."""
-        target_device = device_id or "*"
-        q: asyncio.Queue[pzem_004t_pb2.ReadingReport] = asyncio.Queue(maxsize=100)
-        self._subscribers[target_device].add(q)
-        logger.info("Subscribe: client registered for device=%s", target_device)
-        try:
-            while True:
-                yield await q.get()
-        except asyncio.CancelledError, grpc.RpcError:
-            logger.info("Subscribe: client disconnected for device=%s", target_device)
-        finally:
-            self._subscribers[target_device].discard(q)
-            if not self._subscribers[target_device]:
-                self._subscribers.pop(target_device, None)
+        async for report in self._hub.subscribe(device_id):
+            yield report
 
     @override
     async def ReportReading(
