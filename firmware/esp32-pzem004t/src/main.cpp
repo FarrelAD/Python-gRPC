@@ -7,19 +7,21 @@
  */
 
 #include <Arduino.h>
-#include <ArduinoJson.h>
 #include <PZEM004Tv30.h>
 #include <PubSubClient.h>
 #include <WiFi.h>
-#include <cmath>
+
 #include <cstring>
 #include <ctime>
+
+#include "telemetry_core.h"
 
 #if __has_include("edge_config.h")
 #include "edge_config.h"
 #else
 #include "edge_config.example.h"
-#warning "Using edge_config.example.h; copy include/edge_config.example.h to include/edge_config.h with your credentials."
+#warning \
+    "Using edge_config.example.h; copy include/edge_config.example.h to include/edge_config.h with your credentials."
 #endif
 
 #if MQTT_USE_TLS
@@ -40,12 +42,10 @@ namespace {
 
 int64_t getUnixTimestampMs() {
   struct timeval tv;
-  if (gettimeofday(&tv, nullptr) != 0 || tv.tv_sec < 1700000000L) {
-    // NTP not synced yet; collector accepts 0 as unset timestamp.
+  if (gettimeofday(&tv, nullptr) != 0) {
     return 0;
   }
-  return static_cast<int64_t>(tv.tv_sec) * 1000LL +
-         static_cast<int64_t>(tv.tv_usec / 1000L);
+  return telemetry_core::timevalToUnixMs(tv.tv_sec, tv.tv_usec);
 }
 
 void ensureWiFiConnected() {
@@ -65,15 +65,11 @@ void ensureWiFiConnected() {
 
 bool reconnectMqtt() {
   const bool hasAuth = std::strlen(MQTT_USERNAME) > 0;
-  Serial.printf("[MQTT] Connecting to %s:%d as %s...\n", MQTT_BROKER_HOST,
-                MQTT_BROKER_PORT, DEVICE_ID);
+  Serial.printf("[MQTT] Connecting to %s:%d as %s...\n", MQTT_BROKER_HOST, MQTT_BROKER_PORT,
+                DEVICE_ID);
 
-  bool connected = false;
-  if (hasAuth) {
-    connected = mqttClient.connect(DEVICE_ID, MQTT_USERNAME, MQTT_PASSWORD);
-  } else {
-    connected = mqttClient.connect(DEVICE_ID);
-  }
+  const bool connected = hasAuth ? mqttClient.connect(DEVICE_ID, MQTT_USERNAME, MQTT_PASSWORD)
+                                 : mqttClient.connect(DEVICE_ID);
 
   if (connected) {
     Serial.println("[MQTT] Connected.");
@@ -84,42 +80,29 @@ bool reconnectMqtt() {
 }
 
 void publishTelemetry() {
-  const float voltage = pzem.voltage();
-  const float current = pzem.current();
-  const float activePower = pzem.power();
-  const float energy = pzem.energy();
-  const float frequency = pzem.frequency();
-  const float powerFactor = pzem.pf();
+  const telemetry_core::TelemetryReading reading{
+      pzem.voltage(),   pzem.current(), pzem.power(),         pzem.energy(),
+      pzem.frequency(), pzem.pf(),      getUnixTimestampMs(),
+  };
 
-  if (std::isnan(voltage) || std::isnan(current) || std::isnan(activePower) ||
-      std::isnan(energy) || std::isnan(frequency) || std::isnan(powerFactor)) {
+  if (!telemetry_core::isValidReading(reading)) {
     Serial.println(
-        "[PZEM] Sensor returned NaN (check AC mains & UART wiring); skipping publish.");
+        "[PZEM] Invalid or NaN reading (check AC mains & UART wiring); skipping publish.");
     return;
   }
 
-  JsonDocument doc;
-  doc["device_id"] = DEVICE_ID;
-  doc["device_type"] = "PZEM-004T";
-  doc["timestamp_unix_ms"] = getUnixTimestampMs();
-  doc["voltage"] = voltage;
-  doc["current"] = current;
-  doc["active_power"] = activePower;
-  doc["energy"] = energy;
-  doc["frequency"] = frequency;
-  doc["power_factor"] = powerFactor;
-
   char payload[256];
-  const size_t len = serializeJson(doc, payload, sizeof(payload));
-  if (len == 0 || len >= sizeof(payload)) {
+  const size_t len = telemetry_core::serializeTelemetryJson(reading, DEVICE_ID, "PZEM-004T",
+                                                            payload, sizeof(payload));
+  if (len == 0) {
     Serial.println("[MQTT] JSON serialization overflow; skipping publish.");
     return;
   }
 
   if (mqttClient.publish(telemetryTopic, payload)) {
     Serial.printf("[MQTT] Published to %s: V=%.1fV I=%.2fA P=%.1fW F=%.1fHz PF=%.2f\n",
-                  telemetryTopic, voltage, current, activePower, frequency,
-                  powerFactor);
+                  telemetryTopic, reading.voltage, reading.current, reading.active_power,
+                  reading.frequency, reading.power_factor);
   } else {
     Serial.println("[MQTT] Publish failed.");
   }
@@ -132,8 +115,10 @@ void setup() {
   delay(200);
   Serial.println("\n=== ESP32-D0WD-V3 + PZEM-004T MQTT Sensor Node ===");
 
-  std::snprintf(telemetryTopic, sizeof(telemetryTopic), "%s/%s/telemetry",
-                MQTT_TOPIC_PREFIX, DEVICE_ID);
+  if (!telemetry_core::buildTelemetryTopic(telemetryTopic, sizeof(telemetryTopic),
+                                           MQTT_TOPIC_PREFIX, DEVICE_ID)) {
+    Serial.println("[MQTT] Invalid topic configuration.");
+  }
 
   ensureWiFiConnected();
   configTime(0, 0, NTP_SERVER);

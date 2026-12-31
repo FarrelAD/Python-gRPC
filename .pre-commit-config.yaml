@@ -35,3 +35,9 @@ repos:
         language: system
         types: [python]
         pass_filenames: false
+
+      - id: clang-format
+        name: clang-format (ESP32 firmware)
+        entry: clang-format --dry-run --Werror
+        language: system
+        files: ^firmware/.*\.(c|cpp|h)$

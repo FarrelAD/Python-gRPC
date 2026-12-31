@@ -25,10 +25,23 @@ Real hardware edge node for the Python gRPC telemetry pipeline. Reads electrical
 
 ```powershell
 # Build firmware
-pio run -d firmware/esp32-pzem004t
+pio run -d firmware/esp32-pzem004t -e esp32dev
 
 # Flash to ESP32-D0WD-V3 on COM16 and open serial monitor
-pio run -d firmware/esp32-pzem004t -t upload -t monitor
+pio run -d firmware/esp32-pzem004t -e esp32dev -t upload -t monitor
+```
+
+## Code Quality & Unit Tests
+
+```powershell
+# Host-side C++ unit tests (Unity, no hardware required)
+pio test -d firmware/esp32-pzem004t -e native
+
+# Static analysis (cppcheck)
+pio check -d firmware/esp32-pzem004t -e esp32dev --fail-on-defect=medium
+
+# Format check (clang-format)
+clang-format --dry-run --Werror firmware/esp32-pzem004t/src/main.cpp firmware/esp32-pzem004t/lib/telemetry_core/telemetry_core.h firmware/esp32-pzem004t/lib/telemetry_core/telemetry_core.cpp firmware/esp32-pzem004t/test/test_telemetry_core/test_main.cpp
 ```
 
 ## Payload Contract
