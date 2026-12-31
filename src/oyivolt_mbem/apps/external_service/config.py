@@ -1,9 +1,10 @@
 """Configuration settings for the Place 2 External FastAPI + gRPC Server."""
 
 import json
+from typing import Annotated
 
 from pydantic import Field, field_validator
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 
 class ExternalSettings(BaseSettings):
@@ -23,7 +24,9 @@ class ExternalSettings(BaseSettings):
 
     database_url: str | None = None
     grpc_auth_token: str | None = None
-    grpc_building_tokens: dict[str, str] = Field(default_factory=dict)
+    grpc_building_tokens: Annotated[dict[str, str], NoDecode] = Field(
+        default_factory=dict
+    )
     api_auth_token: str | None = None
     cors_origins: list[str] = ["*"]
 
