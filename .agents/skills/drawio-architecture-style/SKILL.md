@@ -63,12 +63,22 @@ Follow these design tokens and workflow rules whenever creating or modifying `.d
   - Subtitles: inline `<font color='#475569' style='font-size:11px'>...</font>` (or `#64748B` inside sub-boxes)
   - Badges & Edge labels: `fontSize=11;fontStyle=1;`
 
-## 5. Logos & Embedded Images
+## 5. Service Metadata & Plain-Language Copy
+
+- **Hostnames**: Put only the internal hostname (e.g., `postgres.site.internal`) in card subtitles—never append `:port` to one database card and omit it on another.
+- **Ports**:
+  - Single-purpose infrastructure cards (broker, reverse proxy): use a pill badge (`Port 1883`, `Ports 80 / 443`).
+  - Multi-port application services (`external-service`): show `(:<port>)` in each sub-box title; do **not** add a duplicate summary port badge above the sub-boxes.
+  - Connectors: label service-to-service ports on the edge (`:1883`, `:5432`, `:8000`, `:8080`, `:443`).
+- **Volumes**: Use blue pill badges (`#DBEAFE`) exclusively for persistent Docker volume names on database cards.
+- **Plain-Language Copy**: Omit library/framework internals (`paho-mqtt`, `Pydantic`, `tenacity`), wire flags (`h2c`), and raw RPC/class names (`Async Repository`, `Outbox DB`, `Bidi Streams`, `Pub/Sub`). Describe what each component does in short, plain text.
+
+## 6. Logos & Embedded Images
 
 - Crop excess transparent padding from source PNGs before embedding so the visible mark fills the image bounds cleanly.
 - Size `mxGeometry` to match the cropped image's natural aspect ratio (`20–22 px` height in `56 px` headers; `36–54 px` in cards).
 
-## 6. Arrows & Connectors
+## 7. Arrows & Connectors
 
 - Base style: `edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeWidth=2;` (use `strokeWidth=2.5` for the primary cross-site push).
 - Always include:
@@ -77,7 +87,7 @@ Follow these design tokens and workflow rules whenever creating or modifying `.d
   - Tier-matched `strokeColor` and `fontColor` (Amber `#B45309`, Indigo `#4338CA`/`#1E1B4B`, Emerald `#047857`/`#065F46`).
 - Use explicit `<Array as="points">` waypoints when routing across tiers so bends stay in open gaps and never overlap perpendicular edge labels.
 
-## 7. Validation & SVG Export Workflow
+## 8. Validation & SVG Export Workflow
 
 1. **Validate the `.drawio` XML** using [validate_drawio.py](./scripts/validate_drawio.py):
    ```powershell
