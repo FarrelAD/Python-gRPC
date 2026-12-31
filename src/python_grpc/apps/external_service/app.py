@@ -69,10 +69,14 @@ def create_app(app_settings: ExternalSettings | None = None) -> FastAPI:
         fastapi_app.state.servicer = servicer
         fastapi_app.state.grpc_server = grpc_server
         fastapi_app.state.grpc_port = bound_port
+        fastapi_app.state.shutting_down = False
+        fastapi_app.state.grpc_serving = True
 
         try:
             yield
         finally:
+            fastapi_app.state.shutting_down = True
+            fastapi_app.state.grpc_serving = False
             health_servicer.set("", health_pb2.HealthCheckResponse.NOT_SERVING)
             health_servicer.set(
                 service_name, health_pb2.HealthCheckResponse.NOT_SERVING

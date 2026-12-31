@@ -2,34 +2,70 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, HTTPException
+import asyncio
+
+from fastapi import APIRouter, HTTPException, Request, Response
 
 from python_grpc.apps.onsite_fastapi.dependencies import (
     ForwarderDep,
     MqttDep,
     RepoDep,
 )
+from python_grpc.core.common.schemas import LivenessResponse, ReadinessResponse
 
 router = APIRouter(prefix="/health", tags=["Health"])
 
 
-@router.get("/live")
-async def liveness() -> dict[str, str]:
-    return {"status": "ok"}
+@router.get("/live", response_model=LivenessResponse)
+async def liveness(response: Response) -> LivenessResponse:
+    """Fast process-level liveness probe (no external dependency checks)."""
+    response.headers["Cache-Control"] = "no-store"
+    return LivenessResponse(status="ok")
 
 
-@router.get("/ready")
+@router.get("/ready", response_model=ReadinessResponse)
 async def readiness(
+    request: Request,
+    response: Response,
     repo: RepoDep,
     forwarder: ForwarderDep,
     mqtt_consumer: MqttDep,
-) -> dict[str, object]:
-    if not await repo.ping():
-        raise HTTPException(status_code=503, detail="Database unreachable")
-    return {
-        "status": "ready",
-        "database": "ok",
-        "mqtt_connected": mqtt_consumer.is_connected if mqtt_consumer else None,
-        "grpc_forwarder_target": forwarder.target if forwarder else None,
-        "grpc_connected": forwarder.is_connected if forwarder else None,
-    }
+) -> ReadinessResponse:
+    """Readiness probe: fails (503) on shutdown or DB outage; degrades (200) on MQTT/WAN loss."""
+    response.headers["Cache-Control"] = "no-store"
+    if getattr(request.app.state, "shutting_down", False):
+        raise HTTPException(
+            status_code=503,
+            detail="Service is shutting down",
+            headers={"Cache-Control": "no-store"},
+        )
+
+    try:
+        db_ok = await asyncio.wait_for(repo.ping(), timeout=2.0)
+    except TimeoutError:
+        db_ok = False
+
+    if not db_ok:
+        raise HTTPException(
+            status_code=503,
+            detail="Database unreachable",
+            headers={"Cache-Control": "no-store"},
+        )
+
+    checks: dict[str, str] = {"database": "ok"}
+    degraded = False
+
+    if mqtt_consumer is not None:
+        checks["mqtt"] = "connected" if mqtt_consumer.is_connected else "disconnected"
+        if not mqtt_consumer.is_connected:
+            degraded = True
+
+    if forwarder is not None:
+        checks["grpc_forwarder"] = "connected" if forwarder.is_connected else "retrying"
+        if not forwarder.is_connected:
+            degraded = True
+
+    return ReadinessResponse(
+        status="degraded" if degraded else "ready",
+        checks=checks,
+    )

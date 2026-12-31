@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field, StringConstraints
 
@@ -119,6 +119,19 @@ class DeviceSummaryResponse(BaseModel):
             last_seen_unix_ms=report.timestamp_unix_ms,
             latest_reading=ReadingPayload.from_proto(report),
         )
+
+
+class LivenessResponse(BaseModel):
+    """Liveness probe response."""
+
+    status: Literal["ok"] = "ok"
+
+
+class ReadinessResponse(BaseModel):
+    """Readiness probe response with per-dependency status checks."""
+
+    status: Literal["ready", "degraded", "not_ready"]
+    checks: dict[str, str]
 
 
 class TelemetrySummaryResponse(BaseModel):

@@ -2,24 +2,58 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, HTTPException
+import asyncio
 
-from python_grpc.apps.external_service.dependencies import GrpcPortDep, RepoDep
+from fastapi import APIRouter, HTTPException, Request, Response
+
+from python_grpc.apps.external_service.dependencies import RepoDep
+from python_grpc.core.common.schemas import LivenessResponse, ReadinessResponse
 
 router = APIRouter(prefix="/health", tags=["Health"])
 
 
-@router.get("/live")
-async def liveness() -> dict[str, str]:
-    return {"status": "ok"}
+@router.get("/live", response_model=LivenessResponse)
+async def liveness(response: Response) -> LivenessResponse:
+    """Fast process-level liveness probe (no external dependency checks)."""
+    response.headers["Cache-Control"] = "no-store"
+    return LivenessResponse(status="ok")
 
 
-@router.get("/ready")
-async def readiness(repo: RepoDep, grpc_port: GrpcPortDep) -> dict[str, object]:
-    if not await repo.ping():
-        raise HTTPException(status_code=503, detail="Database unreachable")
-    return {
-        "status": "ready",
-        "database": "ok",
-        "grpc_port": grpc_port,
-    }
+@router.get("/ready", response_model=ReadinessResponse)
+async def readiness(
+    request: Request,
+    response: Response,
+    repo: RepoDep,
+) -> ReadinessResponse:
+    """Readiness probe: requires active PostgreSQL and serving embedded gRPC server."""
+    response.headers["Cache-Control"] = "no-store"
+    if getattr(request.app.state, "shutting_down", False):
+        raise HTTPException(
+            status_code=503,
+            detail="Service is shutting down",
+            headers={"Cache-Control": "no-store"},
+        )
+
+    try:
+        db_ok = await asyncio.wait_for(repo.ping(), timeout=2.0)
+    except TimeoutError:
+        db_ok = False
+
+    if not db_ok:
+        raise HTTPException(
+            status_code=503,
+            detail="Database unreachable",
+            headers={"Cache-Control": "no-store"},
+        )
+
+    if not getattr(request.app.state, "grpc_serving", False):
+        raise HTTPException(
+            status_code=503,
+            detail="Embedded gRPC server not serving",
+            headers={"Cache-Control": "no-store"},
+        )
+
+    return ReadinessResponse(
+        status="ready",
+        checks={"database": "ok", "grpc_server": "serving"},
+    )

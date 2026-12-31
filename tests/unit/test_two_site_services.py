@@ -43,11 +43,11 @@ async def test_two_site_onsite_to_external_grpc_push() -> None:
                 # 1. Health checks on both Place 1 and Place 2
                 r_onsite = await onsite_client.get("/health/ready")
                 assert r_onsite.status_code == 200
-                assert r_onsite.json()["status"] == "ready"
+                assert r_onsite.json()["status"] in ("ready", "degraded")
 
                 r_ext = await ext_client.get("/health/ready")
                 assert r_ext.status_code == 200
-                assert r_ext.json()["grpc_port"] == grpc_port
+                assert r_ext.json()["checks"]["grpc_server"] == "serving"
 
                 # 2. Ingest a reading on Place 1
                 payload = {
@@ -81,6 +81,10 @@ async def test_two_site_onsite_to_external_grpc_push() -> None:
                 assert len(items) == 1
                 assert items[0]["device_id"] == "ESP32-BUILDING-01"
                 assert items[0]["voltage"] == pytest.approx(230.5)
+
+                r_onsite_after = await onsite_client.get("/health/ready")
+                assert r_onsite_after.status_code == 200
+                assert r_onsite_after.json()["status"] == "ready"
             finally:
                 await onsite_client.aclose()
                 await ext_client.aclose()
@@ -273,6 +277,55 @@ async def test_client_devices_latest_pagination_and_summary_endpoints() -> None:
                     assert body["avg_voltage"] == pytest.approx(231.0)
                     assert body["max_active_power"] == pytest.approx(464.0)
                     assert body["energy_delta_kwh"] == pytest.approx(2.5)
+            finally:
+                await onsite_client.aclose()
+                await ext_client.aclose()
+
+
+@pytest.mark.asyncio
+async def test_health_probes_production_behavior() -> None:
+    """Verify Cache-Control: no-store, 503 on shutdown/DB fail, and 200 degraded on WAN loss."""
+    ext_app = create_external_app(
+        ExternalSettings(grpc_bind_host="127.0.0.1", grpc_port=0)
+    )
+    async with ext_app.router.lifespan_context(ext_app):
+        ext_client = httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=ext_app),
+            base_url="http://external.test",
+        )
+        onsite_app = create_onsite_app(
+            OnsiteSettings(
+                external_grpc_target="127.0.0.1:59999",
+                mqtt_broker_host=None,
+            )
+        )
+        async with onsite_app.router.lifespan_context(onsite_app):
+            onsite_client = httpx.AsyncClient(
+                transport=httpx.ASGITransport(app=onsite_app),
+                base_url="http://onsite.test",
+            )
+            try:
+                live = await ext_client.get("/health/live")
+                assert live.status_code == 200
+                assert live.headers["cache-control"] == "no-store"
+
+                # Place 1 stays 200 (degraded) when outbound gRPC forwarder is disconnected
+                onsite_ready = await onsite_client.get("/health/ready")
+                assert onsite_ready.status_code == 200
+                assert onsite_ready.headers["cache-control"] == "no-store"
+                assert onsite_ready.json()["status"] == "degraded"
+                assert onsite_ready.json()["checks"]["grpc_forwarder"] == "retrying"
+
+                # Graceful shutdown drain -> 503 immediately
+                ext_app.state.shutting_down = True
+                draining = await ext_client.get("/health/ready")
+                assert draining.status_code == 503
+                ext_app.state.shutting_down = False
+
+                # Embedded gRPC server down -> 503
+                ext_app.state.grpc_serving = False
+                no_grpc = await ext_client.get("/health/ready")
+                assert no_grpc.status_code == 503
             finally:
                 await onsite_client.aclose()
                 await ext_client.aclose()

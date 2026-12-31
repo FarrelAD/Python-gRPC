@@ -76,10 +76,12 @@ def create_app(app_settings: OnsiteSettings | None = None) -> FastAPI:
         fastapi_app.state.hub = hub
         fastapi_app.state.forwarder = forwarder
         fastapi_app.state.mqtt_consumer = mqtt_consumer
+        fastapi_app.state.shutting_down = False
 
         try:
             yield
         finally:
+            fastapi_app.state.shutting_down = True
             if mqtt_consumer is not None:
                 mqtt_consumer.stop()
             if forwarder is not None:
