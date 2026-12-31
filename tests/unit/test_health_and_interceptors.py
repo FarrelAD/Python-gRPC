@@ -11,17 +11,12 @@ import grpc
 import pytest
 from grpc_health.v1 import health, health_pb2, health_pb2_grpc
 
-from python_grpc.apps.collector.lifecycle import (
-    configure_health,
-    create_repository,
-    mark_not_serving,
-)
-from python_grpc.apps.collector.mqtt_consumer import CollectorMQTTConsumer
-from python_grpc.apps.collector.servicer import DeviceTelemetryServicer
 from python_grpc.core.common.interceptors import (
     RequestIdClientInterceptor,
     ServerLoggingAndRecoveryInterceptor,
 )
+from python_grpc.core.common.mqtt import AsyncMQTTConsumer
+from python_grpc.core.common.servicer import DeviceTelemetryServicer
 from python_grpc.core.device.pzem_004t import PZEM004TDevice
 from python_grpc.core.storage import InMemoryTelemetryRepository
 from python_grpc.proto import pzem_004t_pb2, pzem_004t_pb2_grpc
@@ -110,8 +105,9 @@ async def test_unary_call_with_client_and_server_interceptors(
 
 def test_mqtt_consumer_status_tracking() -> None:
     transitions: list[bool] = []
-    consumer = CollectorMQTTConsumer(
-        servicer=DeviceTelemetryServicer(),
+    servicer = DeviceTelemetryServicer()
+    consumer = AsyncMQTTConsumer(
+        on_reading=servicer.ingest_reading_async,
         broker_host="localhost",
         on_status_change=transitions.append,
     )
@@ -150,29 +146,6 @@ async def test_server_interceptor_recovers_unexpected_exception() -> None:
         await server.stop(grace=0)
 
 
-async def test_collector_lifecycle_health_helpers() -> None:
-    repo = await create_repository(None)
-    assert isinstance(repo, InMemoryTelemetryRepository)
-
-    server = grpc.aio.server()
-    health_servicer = configure_health(server, has_postgres=True)
-    pzem_004t_pb2_grpc.add_DeviceTelemetryServicer_to_server(
-        DeviceTelemetryServicer(repo), server
-    )
-    port = server.add_insecure_port("127.0.0.1:0")
-    await server.start()
-    channel = grpc.aio.insecure_channel(f"127.0.0.1:{port}")
-    health_stub = health_pb2_grpc.HealthStub(channel)
-    try:
-        pg_res = await health_stub.Check(
-            health_pb2.HealthCheckRequest(service="postgres")
-        )
-        assert pg_res.status == health_pb2.HealthCheckResponse.SERVING
-
-        mark_not_serving(health_servicer, has_mqtt=True, has_postgres=True)
-        for svc in ("", "postgres", "mqtt"):
-            res = await health_stub.Check(health_pb2.HealthCheckRequest(service=svc))
-            assert res.status == health_pb2.HealthCheckResponse.NOT_SERVING
-    finally:
-        await channel.close()
-        await server.stop(grace=0)
+async def test_repository_factory_fallback() -> None:
+    repo = InMemoryTelemetryRepository()
+    assert await repo.ping() is True

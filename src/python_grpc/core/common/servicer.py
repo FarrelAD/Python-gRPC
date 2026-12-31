@@ -1,10 +1,11 @@
-"""gRPC servicer implementing the DeviceTelemetry service.
+"""Shared gRPC servicer implementing the DeviceTelemetry service.
 
-Implements all four gRPC call types:
+Implements all five gRPC RPCs:
   - ReportReading     : unary-unary           (single reading -> ack)
   - ReportReadings    : client-streaming      (batch upload -> summary)
   - Subscribe         : server-streaming      (live readings pushed out via async Pub/Sub)
   - StreamTelemetry   : bidi-streaming        (continuous two-way exchange)
+  - GetReadings       : unary-unary           (query persisted history)
 """
 
 # pyrefly: ignore-errors[bad-override]
@@ -54,17 +55,12 @@ def _ack(success: bool, message: str) -> pzem_004t_pb2.Ack:
 
 
 class DeviceTelemetryServicer(pzem_004t_pb2_grpc.DeviceTelemetryServicer):
-    """Collector servicer completely decoupled from client/device hardware code.
-
-    Manages an internal subscriber hub broadcasting real-time readings pushed by
-    reporting edge devices.
-    """
+    """gRPC DeviceTelemetry servicer with Pub/Sub hub and repository persistence."""
 
     def __init__(self, repository: TelemetryRepository | None = None) -> None:
         self._repository: TelemetryRepository = (
             repository if repository is not None else InMemoryTelemetryRepository()
         )
-        # Pub/Sub registry: device_id -> set of active subscriber asyncio.Queues
         self._subscribers: dict[
             str, set[asyncio.Queue[pzem_004t_pb2.ReadingReport]]
         ] = defaultdict(set)
@@ -129,6 +125,24 @@ class DeviceTelemetryServicer(pzem_004t_pb2_grpc.DeviceTelemetryServicer):
         )
         return _ack(True, f"stored reading #{stored_id} from {report.device_id}")
 
+    async def subscribe(
+        self, device_id: str = "*"
+    ) -> AsyncIterator[pzem_004t_pb2.ReadingReport]:
+        """Yield live readings for a device_id (or '*' for all) from the Pub/Sub hub."""
+        target_device = device_id or "*"
+        q: asyncio.Queue[pzem_004t_pb2.ReadingReport] = asyncio.Queue(maxsize=100)
+        self._subscribers[target_device].add(q)
+        logger.info("Subscribe: client registered for device=%s", target_device)
+        try:
+            while True:
+                yield await q.get()
+        except asyncio.CancelledError, grpc.RpcError:
+            logger.info("Subscribe: client disconnected for device=%s", target_device)
+        finally:
+            self._subscribers[target_device].discard(q)
+            if not self._subscribers[target_device]:
+                self._subscribers.pop(target_device, None)
+
     @override
     async def ReportReading(
         self,
@@ -137,18 +151,7 @@ class DeviceTelemetryServicer(pzem_004t_pb2_grpc.DeviceTelemetryServicer):
             pzem_004t_pb2.ReadingReport, pzem_004t_pb2.Ack
         ],
     ) -> pzem_004t_pb2.Ack:
-        if not _is_valid(request):
-            return _ack(False, f"rejected invalid reading from {request.device_id}")
-        stored_id = await self._repository.save_reading(request)
-        self._broadcast(request)
-        logger.info(
-            "ReportReading device=%s v=%.1fV i=%.2fA p=%.1fW",
-            request.device_id,
-            request.voltage,
-            request.current,
-            request.active_power,
-        )
-        return _ack(True, f"stored reading #{stored_id} from {request.device_id}")
+        return await self.ingest_reading_async(request)
 
     @override
     async def ReportReadings(
@@ -195,22 +198,8 @@ class DeviceTelemetryServicer(pzem_004t_pb2_grpc.DeviceTelemetryServicer):
             pzem_004t_pb2.SubscribeRequest, pzem_004t_pb2.ReadingReport
         ],
     ) -> AsyncIterator[pzem_004t_pb2.ReadingReport]:
-        target_device = request.device_id or "*"
-        q: asyncio.Queue[pzem_004t_pb2.ReadingReport] = asyncio.Queue(maxsize=100)
-        self._subscribers[target_device].add(q)
-        logger.info("Subscribe: client registered for device=%s", target_device)
-
-        try:
-            while True:
-                # Wait for next live reading published by reporting devices
-                report = await q.get()
-                yield report
-        except asyncio.CancelledError, grpc.RpcError:
-            logger.info("Subscribe: client disconnected for device=%s", target_device)
-        finally:
-            self._subscribers[target_device].discard(q)
-            if not self._subscribers[target_device]:
-                self._subscribers.pop(target_device, None)
+        async for report in self.subscribe(request.device_id):
+            yield report
 
     @override
     async def StreamTelemetry(
@@ -221,12 +210,7 @@ class DeviceTelemetryServicer(pzem_004t_pb2_grpc.DeviceTelemetryServicer):
         ],
     ) -> AsyncIterator[pzem_004t_pb2.Ack]:
         async for report in request_iterator:
-            if _is_valid(report):
-                stored_id = await self._repository.save_reading(report)
-                self._broadcast(report)
-                yield _ack(True, f"stored reading #{stored_id} from {report.device_id}")
-            else:
-                yield _ack(False, f"rejected invalid reading from {report.device_id}")
+            yield await self.ingest_reading_async(report)
 
     @override
     async def GetReadings(

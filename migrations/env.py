@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import os
 import sys
 from logging.config import fileConfig
 
@@ -11,7 +12,7 @@ from sqlalchemy import pool
 from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import async_engine_from_config
 
-from python_grpc.apps.collector.config import settings
+from python_grpc.apps.onsite_fastapi.config import settings
 from python_grpc.core.storage.models import Base
 from python_grpc.core.storage.repository import normalize_postgres_url
 
@@ -24,7 +25,11 @@ target_metadata = Base.metadata
 
 
 def _get_database_url() -> str:
-    raw = config.get_main_option("sqlalchemy.url") or settings.database_url
+    raw = (
+        config.get_main_option("sqlalchemy.url")
+        or os.environ.get("DATABASE_URL")
+        or settings.database_url
+    )
     if not raw:
         raise RuntimeError("DATABASE_URL is not configured for Alembic migrations.")
     return normalize_postgres_url(raw)

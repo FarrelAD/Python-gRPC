@@ -17,9 +17,9 @@ import grpc
 import paho.mqtt.client as mqtt
 import pytest
 
-from python_grpc.apps.collector.mqtt_consumer import CollectorMQTTConsumer
-from python_grpc.apps.collector.servicer import DeviceTelemetryServicer
 from python_grpc.apps.mqtt_sensor_node.app import run_sensor_node
+from python_grpc.core.common.mqtt import AsyncMQTTConsumer
+from python_grpc.core.common.servicer import DeviceTelemetryServicer
 from python_grpc.proto import pzem_004t_pb2, pzem_004t_pb2_grpc
 
 
@@ -100,8 +100,8 @@ async def test_embedded_mqtt_collector_to_grpc_streaming(
 
     with patch("paho.mqtt.client.Client", side_effect=MockPahoClient):
         # 1. Start embedded MQTT consumer in the collector
-        mqtt_consumer = CollectorMQTTConsumer(
-            servicer=servicer,
+        mqtt_consumer = AsyncMQTTConsumer(
+            on_reading=servicer.ingest_reading_async,
             broker_host="mock-broker",
             broker_port=1883,
         )
@@ -193,8 +193,8 @@ async def test_mqtt_consumer_retries_until_connected() -> None:
             return 0, 1
 
     with patch("paho.mqtt.client.Client", side_effect=FlakyMockClient):
-        consumer = CollectorMQTTConsumer(
-            servicer=servicer,
+        consumer = AsyncMQTTConsumer(
+            on_reading=servicer.ingest_reading_async,
             broker_host="flaky-broker",
             retry_interval_s=0.05,
         )
@@ -211,7 +211,9 @@ async def test_mqtt_consumer_retries_until_connected() -> None:
 def test_mqtt_consumer_rejects_invalid_payload() -> None:
     """Verify malformed JSON and out-of-range Pydantic payloads are rejected safely."""
     servicer = DeviceTelemetryServicer()
-    consumer = CollectorMQTTConsumer(servicer=servicer, broker_host="localhost")
+    consumer = AsyncMQTTConsumer(
+        on_reading=servicer.ingest_reading_async, broker_host="localhost"
+    )
     client = consumer._create_client()
     assert client.on_message is not None
 

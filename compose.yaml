@@ -1,117 +1,13 @@
+# 2-Site Telemetry Stack:
+#   Place 1 (building-local): ESP32/Simulator -> Mosquitto -> onsite-fastapi -> onsite-postgres
+#   Cross-Site Link (wan-grpc-bridge): onsite-fastapi pushes outbound via gRPC (:50051)
+#   Place 2 (external-network): external-service (gRPC Server + FastAPI) -> external-postgres
+
 services:
-  # -------------------------------------------------------------
-  # Database Migration Init Job (Alembic)
-  # -------------------------------------------------------------
-  collector-migrate:
-    image: ${IMAGE_NAME:-python-grpc}-collector:${IMAGE_TAG:-latest}
-    build:
-      context: .
-      dockerfile: Dockerfile
-      args:
-        PYTHON_VERSION: ${PYTHON_VERSION:-3.14}
-        SERVICE_EXTRAS: collector
-    command: migrate
-    depends_on:
-      postgres:
-        condition: service_healthy
-    environment:
-      - DATABASE_URL=postgresql://${POSTGRES_USER:-telemetry}:${POSTGRES_PASSWORD:-telemetry}@postgres.internal:5432/${POSTGRES_DB:-telemetry}
-    env_file:
-      - path: .env
-        required: false
-    networks:
-      cloud-tier:
-    restart: "no"
+  # =============================================================
+  # PLACE 1: BUILDING LOCAL NETWORK (On-Site)
+  # =============================================================
 
-  # -------------------------------------------------------------
-  # Cloud Server Tier (Central Telemetry Collector & Health Check)
-  # -------------------------------------------------------------
-  collector-service:
-    image: ${IMAGE_NAME:-python-grpc}-collector:${IMAGE_TAG:-latest}
-    build:
-      context: .
-      dockerfile: Dockerfile
-      args:
-        PYTHON_VERSION: ${PYTHON_VERSION:-3.14}
-        SERVICE_EXTRAS: collector
-    command: collector --host 0.0.0.0 --port 50051 --mqtt-host broker.internal --mqtt-port 1883
-    ports:
-      - "50051:50051"
-    depends_on:
-      mqtt-broker:
-        condition: service_healthy
-      postgres:
-        condition: service_healthy
-      collector-migrate:
-        condition: service_completed_successfully
-    healthcheck:
-      test:
-        [
-          "CMD",
-          "python",
-          "-c",
-          "import grpc; from grpc_health.v1 import health_pb2, health_pb2_grpc; ch = grpc.insecure_channel('127.0.0.1:50051'); resp = health_pb2_grpc.HealthStub(ch).Check(health_pb2.HealthCheckRequest(service=''), timeout=2); assert resp.status == health_pb2.HealthCheckResponse.SERVING",
-        ]
-      interval: 10s
-      timeout: 3s
-      retries: 3
-      start_period: 10s
-    environment:
-      - LOG_LEVEL=${LOG_LEVEL:-INFO}
-      - MQTT_BROKER_HOST=broker.internal
-      - MQTT_BROKER_PORT=1883
-      - DATABASE_URL=postgresql://${POSTGRES_USER:-telemetry}:${POSTGRES_PASSWORD:-telemetry}@postgres.internal:5432/${POSTGRES_DB:-telemetry}
-    env_file:
-      - path: .env
-        required: false
-    networks:
-      cloud-tier:
-        aliases:
-          - collector.internal
-      edge-tier:
-    restart: unless-stopped
-
-  # -------------------------------------------------------------
-  # External Consumer Tier (Simulates REST Consumer on Host 3)
-  # -------------------------------------------------------------
-  rest-gateway:
-    image: ${IMAGE_NAME:-python-grpc}-gateway:${IMAGE_TAG:-latest}
-    build:
-      context: .
-      dockerfile: Dockerfile
-      args:
-        PYTHON_VERSION: ${PYTHON_VERSION:-3.14}
-        SERVICE_EXTRAS: gateway
-    command: gateway --host 0.0.0.0 --port 8000 --grpc-target collector.internal:50051
-    ports:
-      - "8000:8000"
-    depends_on:
-      collector-service:
-        condition: service_healthy
-    healthcheck:
-      test:
-        [
-          "CMD",
-          "python",
-          "-c",
-          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/ready', timeout=2)",
-        ]
-      interval: 10s
-      timeout: 3s
-      retries: 3
-      start_period: 10s
-    environment:
-      - GRPC_TARGET=collector.internal:50051
-    env_file:
-      - path: .env
-        required: false
-    networks:
-      cloud-tier:
-    restart: unless-stopped
-
-  # -------------------------------------------------------------
-  # MQTT Broker (Industrial Standard IoT Messaging Tier)
-  # -------------------------------------------------------------
   mqtt-broker:
     image: eclipse-mosquitto:2.0
     command: mosquitto -c /mosquitto-no-auth.conf
@@ -136,15 +32,11 @@ services:
       retries: 3
       start_period: 5s
     networks:
-      edge-tier:
+      building-local:
         aliases:
-          - broker.internal
-      cloud-tier:
+          - broker.site.internal
     restart: unless-stopped
 
-  # -------------------------------------------------------------
-  # IoT Microcontroller Sensor Node (Simulates ESP32 + PZEM-004T)
-  # -------------------------------------------------------------
   mqtt-sensor-node:
     image: ${IMAGE_NAME:-python-grpc}-sensor:${IMAGE_TAG:-latest}
     profiles: ["dev", "staging"]
@@ -154,11 +46,11 @@ services:
       args:
         PYTHON_VERSION: ${PYTHON_VERSION:-3.14}
         SERVICE_EXTRAS: sensor
-    command: sensor-node --broker-host broker.internal --broker-port 1883 --device-id ESP32-PZEM-01 --count 5
+    command: sensor-node --broker-host broker.site.internal --broker-port 1883 --device-id ESP32-PZEM-01 --count 5
     depends_on:
       mqtt-broker:
         condition: service_healthy
-      collector-service:
+      onsite-fastapi:
         condition: service_healthy
     environment:
       - LOG_LEVEL=${LOG_LEVEL:-INFO}
@@ -166,13 +58,10 @@ services:
       - path: .env
         required: false
     networks:
-      edge-tier:
+      building-local:
     restart: unless-stopped
 
-  # -------------------------------------------------------------
-  # Persistence Tier (PostgreSQL 18)
-  # -------------------------------------------------------------
-  postgres:
+  onsite-postgres:
     image: postgres:18-alpine
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-telemetry}
@@ -182,7 +71,7 @@ services:
       - path: .env
         required: false
     volumes:
-      - postgres_data:/var/lib/postgresql
+      - onsite_postgres_data:/var/lib/postgresql
     healthcheck:
       test:
         [
@@ -194,18 +83,187 @@ services:
       retries: 5
       start_period: 10s
     networks:
-      cloud-tier:
+      building-local:
         aliases:
-          - postgres.internal
+          - postgres.site.internal
+    restart: unless-stopped
+
+  onsite-migrate:
+    image: ${IMAGE_NAME:-python-grpc}-onsite:${IMAGE_TAG:-latest}
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        PYTHON_VERSION: ${PYTHON_VERSION:-3.14}
+        SERVICE_EXTRAS: onsite
+    command: migrate
+    depends_on:
+      onsite-postgres:
+        condition: service_healthy
+    environment:
+      - DATABASE_URL=postgresql://${POSTGRES_USER:-telemetry}:${POSTGRES_PASSWORD:-telemetry}@postgres.site.internal:5432/${POSTGRES_DB:-telemetry}
+    env_file:
+      - path: .env
+        required: false
+    networks:
+      building-local:
+    restart: "no"
+
+  onsite-fastapi:
+    image: ${IMAGE_NAME:-python-grpc}-onsite:${IMAGE_TAG:-latest}
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        PYTHON_VERSION: ${PYTHON_VERSION:-3.14}
+        SERVICE_EXTRAS: onsite
+    command: onsite --host 0.0.0.0 --port 8000 --mqtt-host broker.site.internal --mqtt-port 1883 --external-grpc-target external.cloud.internal:50051
+    ports:
+      - "8000:8000"
+    depends_on:
+      mqtt-broker:
+        condition: service_healthy
+      onsite-postgres:
+        condition: service_healthy
+      onsite-migrate:
+        condition: service_completed_successfully
+      external-service:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/ready', timeout=2)",
+        ]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 10s
+    environment:
+      - LOG_LEVEL=${LOG_LEVEL:-INFO}
+      - MQTT_BROKER_HOST=broker.site.internal
+      - MQTT_BROKER_PORT=1883
+      - DATABASE_URL=postgresql://${POSTGRES_USER:-telemetry}:${POSTGRES_PASSWORD:-telemetry}@postgres.site.internal:5432/${POSTGRES_DB:-telemetry}
+      - EXTERNAL_GRPC_TARGET=external.cloud.internal:50051
+    env_file:
+      - path: .env
+        required: false
+    networks:
+      building-local:
+      wan-grpc-bridge:
+    restart: unless-stopped
+
+  # =============================================================
+  # PLACE 2: OUTSIDE NETWORK (External FastAPI + gRPC Server)
+  # =============================================================
+
+  external-postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: ${EXTERNAL_POSTGRES_USER:-telemetry}
+      POSTGRES_PASSWORD: ${EXTERNAL_POSTGRES_PASSWORD:-telemetry}
+      POSTGRES_DB: ${EXTERNAL_POSTGRES_DB:-telemetry}
+    env_file:
+      - path: .env
+        required: false
+    volumes:
+      - external_postgres_data:/var/lib/postgresql
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "pg_isready -U ${EXTERNAL_POSTGRES_USER:-telemetry} -d ${EXTERNAL_POSTGRES_DB:-telemetry}",
+        ]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+      start_period: 10s
+    networks:
+      external-network:
+        aliases:
+          - postgres.external.internal
+    restart: unless-stopped
+
+  external-migrate:
+    image: ${IMAGE_NAME:-python-grpc}-external:${IMAGE_TAG:-latest}
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        PYTHON_VERSION: ${PYTHON_VERSION:-3.14}
+        SERVICE_EXTRAS: external
+    command: migrate
+    depends_on:
+      external-postgres:
+        condition: service_healthy
+    environment:
+      - DATABASE_URL=postgresql://${EXTERNAL_POSTGRES_USER:-telemetry}:${EXTERNAL_POSTGRES_PASSWORD:-telemetry}@postgres.external.internal:5432/${EXTERNAL_POSTGRES_DB:-telemetry}
+    env_file:
+      - path: .env
+        required: false
+    networks:
+      external-network:
+    restart: "no"
+
+  external-service:
+    image: ${IMAGE_NAME:-python-grpc}-external:${IMAGE_TAG:-latest}
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        PYTHON_VERSION: ${PYTHON_VERSION:-3.14}
+        SERVICE_EXTRAS: external
+    command: external --grpc-host 0.0.0.0 --grpc-port 50051 --http-host 0.0.0.0 --http-port 8080
+    ports:
+      - "50051:50051"
+      - "8080:8080"
+    depends_on:
+      external-postgres:
+        condition: service_healthy
+      external-migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health/ready', timeout=2)",
+        ]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 10s
+    environment:
+      - LOG_LEVEL=${LOG_LEVEL:-INFO}
+      - GRPC_BIND_HOST=0.0.0.0
+      - GRPC_PORT=50051
+      - HTTP_HOST=0.0.0.0
+      - HTTP_PORT=8080
+      - DATABASE_URL=postgresql://${EXTERNAL_POSTGRES_USER:-telemetry}:${EXTERNAL_POSTGRES_PASSWORD:-telemetry}@postgres.external.internal:5432/${EXTERNAL_POSTGRES_DB:-telemetry}
+    env_file:
+      - path: .env
+        required: false
+    networks:
+      wan-grpc-bridge:
+        aliases:
+          - external.cloud.internal
+      external-network:
     restart: unless-stopped
 
 networks:
-  cloud-tier:
-    name: cloud-tier-network
+  building-local:
+    name: building-local-network
     driver: bridge
-  edge-tier:
-    name: edge-tier-network
+  wan-grpc-bridge:
+    name: wan-grpc-bridge-network
+    driver: bridge
+  external-network:
+    name: external-network
     driver: bridge
 
 volumes:
-  postgres_data:
+  onsite_postgres_data:
+  external_postgres_data:

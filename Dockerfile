@@ -2,7 +2,7 @@
 
 # Global build arguments
 ARG PYTHON_VERSION=3.14
-ARG SERVICE_EXTRAS="collector gateway sensor"
+ARG SERVICE_EXTRAS="onsite external sensor"
 
 # =============================================================
 # Stage 1: Build & Dependency Resolution Stage
@@ -66,7 +66,7 @@ ENV PATH="/app/.venv/bin:$PATH" \
 
 USER appuser
 
-EXPOSE 50051 8000
+EXPOSE 50051 8000 8080
 
 LABEL org.opencontainers.image.source="https://github.com/farrel-apeiron/Python-gRPC"
 

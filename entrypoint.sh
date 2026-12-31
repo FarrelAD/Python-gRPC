@@ -7,32 +7,26 @@ set -e
 # ==============================================================================
 
 show_help() {
-    echo "Python gRPC & MQTT IoT Multi-Service Container"
+    echo "Python gRPC & MQTT IoT 2-Site Container"
     echo ""
     echo "Usage: docker run <image> [service_name|command] [args...]"
     echo ""
     echo "Available Services:"
-    echo "  collector        Run central gRPC collector & embedded MQTT consumer"
-    echo "  gateway          Run FastAPI REST-to-gRPC gateway"
+    echo "  onsite           Run Place 1 On-Site FastAPI (MQTT + PostgreSQL + gRPC Push)"
+    echo "  external         Run Place 2 External FastAPI + gRPC Server"
     echo "  sensor-node      Run simulated MQTT sensor node (ESP32 PZEM-004T)"
     echo "  migrate          Run Alembic database migrations (upgrade head)"
     echo "  help             Show this help message"
-    echo ""
-    echo "Examples:"
-    echo "  docker run <image> collector --host 0.0.0.0 --port 50051"
-    echo "  docker run <image> gateway --host 0.0.0.0 --port 8000"
-    echo "  docker run <image> sensor-node --broker-host localhost --count 10"
-    echo "  docker run <image> python -m pytest tests/"
 }
 
 case "$1" in
-    collector)
+    onsite|onsite-fastapi)
         shift
-        exec python -m python_grpc.apps.collector "$@"
+        exec python -m python_grpc.apps.onsite_fastapi "$@"
         ;;
-    gateway|rest-gateway)
+    external|external-service)
         shift
-        exec python -m python_grpc.apps.rest_gateway "$@"
+        exec python -m python_grpc.apps.external_service "$@"
         ;;
     sensor-node|mqtt-sensor-node)
         shift
@@ -52,7 +46,6 @@ case "$1" in
         exit 1
         ;;
     *)
-        # Allow passing arbitrary commands (e.g., bash, pytest, python, etc.)
         exec "$@"
         ;;
 esac

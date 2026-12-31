@@ -1,11 +1,11 @@
-"""Configuration settings for the gRPC Telemetry Collector service."""
+"""Configuration settings for the Place 1 On-Site FastAPI service."""
 
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
-class CollectorSettings(BaseSettings):
-    """Environment-backed settings for the gRPC Collector service."""
+class OnsiteSettings(BaseSettings):
+    """Environment-backed settings for the Place 1 On-Site FastAPI server."""
 
     model_config = SettingsConfigDict(
         env_file=".env",
@@ -13,8 +13,11 @@ class CollectorSettings(BaseSettings):
         extra="ignore",
     )
 
-    collector_host: str = "0.0.0.0"
-    collector_port: int = Field(default=50051, ge=1, le=65535)
+    host: str = "0.0.0.0"
+    port: int = Field(default=8000, ge=1, le=65535)
+    log_level: str = "INFO"
+
+    database_url: str | None = None
 
     mqtt_broker_host: str | None = None
     mqtt_broker_port: int = Field(default=1883, ge=1, le=65535)
@@ -25,8 +28,10 @@ class CollectorSettings(BaseSettings):
     mqtt_ca_cert_path: str | None = None
     mqtt_tls_insecure: bool = False
 
-    database_url: str | None = None
-    log_level: str = "INFO"
+    external_grpc_target: str | None = None
+    external_grpc_tls: bool = False
+    external_grpc_ca_cert: str | None = None
+    grpc_forward_queue_size: int = Field(default=1000, ge=1, le=100_000)
 
 
-settings = CollectorSettings()
+settings = OnsiteSettings()

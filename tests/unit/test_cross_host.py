@@ -14,12 +14,12 @@ from collections.abc import AsyncGenerator
 import grpc
 import pytest
 
-from python_grpc.apps.collector.servicer import DeviceTelemetryServicer
 from python_grpc.core.common.config import DEFAULT_GRPC_CHANNEL_OPTIONS
 from python_grpc.core.common.interceptors import (
     RequestIdClientInterceptor,
     ServerLoggingAndRecoveryInterceptor,
 )
+from python_grpc.core.common.servicer import DeviceTelemetryServicer
 from python_grpc.core.device.pzem_004t import PZEM004TDevice
 from python_grpc.proto import pzem_004t_pb2, pzem_004t_pb2_grpc
 

@@ -13,21 +13,25 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-collector = [
+onsite = [
+    "fastapi (>=0.141.1,<0.142.0)",
+    "uvicorn (>=0.52.4,<0.53.0)",
     "grpcio (>=1.86.1,<2.0.0)",
     "protobuf (>=7.37.1,<8.0.0)",
-    "grpcio-health-checking (>=1.86.1,<2.0.0)",
     "paho-mqtt (>=2.2.0,<3.0.0)",
     "sqlalchemy[asyncio] (>=2.0,<3.0)",
     "psycopg[binary] (>=3.2,<4.0)",
     "alembic (>=1.14,<2.0)",
 ]
-gateway = [
+external = [
     "fastapi (>=0.141.1,<0.142.0)",
     "uvicorn (>=0.52.4,<0.53.0)",
     "grpcio (>=1.86.1,<2.0.0)",
     "protobuf (>=7.37.1,<8.0.0)",
     "grpcio-health-checking (>=1.86.1,<2.0.0)",
+    "sqlalchemy[asyncio] (>=2.0,<3.0)",
+    "psycopg[binary] (>=3.2,<4.0)",
+    "alembic (>=1.14,<2.0)",
 ]
 sensor = [
     "paho-mqtt (>=2.2.0,<3.0.0)",
@@ -38,7 +42,7 @@ sensor = [
 packages = [{include = "python_grpc", from = "src"}]
 
 [tool.fastapi]
-entrypoint = "python_grpc.apps.rest_gateway.app:app"
+entrypoint = "python_grpc.apps.onsite_fastapi.app:app"
 
 [tool.pyrefly]
 preset = "strict"

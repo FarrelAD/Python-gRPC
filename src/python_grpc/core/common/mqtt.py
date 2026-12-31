@@ -1,30 +1,33 @@
-"""Embedded MQTT consumer for the Telemetry Collector application.
+"""Resilient embedded MQTT consumer for PZEM-004T JSON telemetry."""
 
-Subscribes to telemetry topics on an MQTT broker and directly feeds received
-PZEM-004T readings into the collector servicer and its pub/sub broadcast hub.
-"""
+from __future__ import annotations
 
 import asyncio
 import logging
 import ssl
 import threading
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 
 import paho.mqtt.client as mqtt
 from pydantic import ValidationError
 
-from python_grpc.apps.collector.schemas import MQTTReadingPayload
-from python_grpc.apps.collector.servicer import DeviceTelemetryServicer
+from python_grpc.core.common.schemas import MQTTReadingPayload
+from python_grpc.proto import pzem_004t_pb2
 
-logger = logging.getLogger("collector_mqtt_consumer")
+logger = logging.getLogger("mqtt_consumer")
+
+AsyncReadingHandler = Callable[
+    [pzem_004t_pb2.ReadingReport], Awaitable[pzem_004t_pb2.Ack]
+]
+SyncReadingHandler = Callable[[pzem_004t_pb2.ReadingReport], pzem_004t_pb2.Ack]
 
 
-class CollectorMQTTConsumer:
-    """Manages an embedded MQTT subscriber client feeding readings directly into servicer."""
+class AsyncMQTTConsumer:
+    """Manages an embedded MQTT subscriber client forwarding readings to a handler."""
 
     def __init__(
         self,
-        servicer: DeviceTelemetryServicer,
+        on_reading: AsyncReadingHandler | SyncReadingHandler,
         broker_host: str,
         broker_port: int = 1883,
         topic: str = "devices/+/telemetry",
@@ -38,7 +41,7 @@ class CollectorMQTTConsumer:
         ca_cert_path: str | None = None,
         tls_insecure: bool = False,
     ) -> None:
-        self.servicer = servicer
+        self.on_reading = on_reading
         self.broker_host = broker_host
         self.broker_port = broker_port
         self.topic = topic
@@ -59,6 +62,20 @@ class CollectorMQTTConsumer:
         self.is_connected = connected
         if self.on_status_change is not None:
             self.on_status_change(connected)
+
+    def _dispatch_reading(
+        self, reading: pzem_004t_pb2.ReadingReport
+    ) -> pzem_004t_pb2.Ack:
+        if self._loop is not None and self._loop.is_running():
+            coro_or_ack = self.on_reading(reading)
+            if asyncio.iscoroutine(coro_or_ack):
+                future = asyncio.run_coroutine_threadsafe(coro_or_ack, self._loop)
+                return future.result(timeout=5.0)
+            return coro_or_ack  # type: ignore[return-value]
+        result = self.on_reading(reading)
+        if asyncio.iscoroutine(result):
+            return asyncio.run(result)
+        return result  # type: ignore[return-value]
 
     def _create_client(self) -> mqtt.Client:
         client = mqtt.Client(callback_api_version=mqtt.CallbackAPIVersion.VERSION2)
@@ -110,14 +127,7 @@ class CollectorMQTTConsumer:
                 reading = MQTTReadingPayload.model_validate_json(
                     message.payload
                 ).to_proto()
-                if self._loop is not None and self._loop.is_running():
-                    future = asyncio.run_coroutine_threadsafe(
-                        self.servicer.ingest_reading_async(reading),
-                        self._loop,
-                    )
-                    ack = future.result(timeout=5.0)
-                else:
-                    ack = self.servicer.ingest_reading(reading)
+                ack = self._dispatch_reading(reading)
                 logger.debug("MQTT reading ingested: %s", ack.message)
             except (ValidationError, ValueError) as err:
                 logger.warning("Failed to parse MQTT message payload: %s", err)

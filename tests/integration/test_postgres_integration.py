@@ -14,7 +14,7 @@ from alembic.script import ScriptDirectory
 from sqlalchemy import text
 from testcontainers.community.postgres import PostgresContainer
 
-from python_grpc.apps.collector.servicer import DeviceTelemetryServicer
+from python_grpc.core.common.servicer import DeviceTelemetryServicer
 from python_grpc.core.storage import PostgresTelemetryRepository, normalize_postgres_url
 from python_grpc.proto import pzem_004t_pb2, pzem_004t_pb2_grpc
 

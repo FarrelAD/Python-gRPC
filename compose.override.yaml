@@ -1,5 +1,5 @@
 services:
-  collector-service:
+  onsite-fastapi:
     develop:
       watch:
         - action: sync+restart
@@ -10,7 +10,7 @@ services:
         - action: rebuild
           path: ./poetry.lock
 
-  rest-gateway:
+  external-service:
     develop:
       watch:
         - action: sync+restart

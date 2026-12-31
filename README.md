@@ -1,17 +1,23 @@
 # Python gRPC — PZEM-004t Experimental Microservices & Learning Lab
 
-A hands-on learning and experimental project exploring **gRPC in Python** using the async
-`grpc.aio` API. Built to understand how gRPC communication patterns work in practice,
-this project simulates an electrical device reading data from a **PZEM-004t** AC power
-meter (voltage, current, active power, energy, frequency, power factor) and streaming
-it over gRPC to a collector server, complemented by a **FastAPI REST-to-gRPC Gateway**
-to explore how external REST clients interact with internal gRPC microservices.
+A hands-on experimental project exploring **gRPC in Python** (`grpc.aio`) combined with an **ESP32 + Peacefair PZEM-004T** electrical monitoring system.
+
+### Experiment Context (2-Site Topology)
+
+This project models **two separate places/networks**:
+1. **Place 1 — Building Local Network (On-Site)**:
+   - `ESP32 + PZEM-004T` hardware publishes electrical telemetry over **MQTT** (`devices/<id>/telemetry`).
+   - A local server on the **same network** runs **Python FastAPI** + **PostgreSQL** to ingest and store telemetry data on-site, and pushes readings outbound over **gRPC**.
+2. **Place 2 — Outside Network (External / Cloud Service)**:
+   - An external service outside the building network receives telemetry over **gRPC** (`StreamTelemetry` / `ReportReading`) from Place 1 and exposes it to **web / mobile client apps**.
+
+> **Status**: The target 2-site architecture and Compose topology are documented in **[docs/architecture.md](docs/architecture.md)** and **[compose.2site.example.yaml](compose.2site.example.yaml)**. The current runnable Python apps (`collector` + `rest_gateway`) and `compose.yaml` still use the initial single-collector layout pending the next code refactor.
 
 ## Architecture
 
 ![Python-gRPC — PZEM-004t Microservices Architecture](docs/assets/architecture.svg)
 
-> For a detailed breakdown of network isolation, port mappings, telemetry sequence flows, and instructions on editing the source diagram ([`docs/diagrams/architecture.drawio`](docs/diagrams/architecture.drawio)), see **[docs/architecture.md](docs/architecture.md)**.
+> For the full 2-site architecture breakdown, network isolation (`building-local-network` vs. `external-network`), sequence flows, and instructions on editing [`docs/diagrams/architecture.drawio`](docs/diagrams/architecture.drawio), see **[docs/architecture.md](docs/architecture.md)**.
 
 ### Key Features & Patterns Explored
 

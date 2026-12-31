@@ -10,9 +10,9 @@ import pytest
 from testcontainers.core.container import DockerContainer
 from testcontainers.core.wait_strategies import LogMessageWaitStrategy
 
-from python_grpc.apps.collector.mqtt_consumer import CollectorMQTTConsumer
-from python_grpc.apps.collector.servicer import DeviceTelemetryServicer
 from python_grpc.apps.mqtt_sensor_node.app import run_sensor_node
+from python_grpc.core.common.mqtt import AsyncMQTTConsumer
+from python_grpc.core.common.servicer import DeviceTelemetryServicer
 from python_grpc.proto import pzem_004t_pb2, pzem_004t_pb2_grpc
 
 pytestmark = pytest.mark.integration
@@ -39,8 +39,8 @@ async def test_real_mosquitto_broker_to_grpc_streaming() -> None:
         stub = pzem_004t_pb2_grpc.DeviceTelemetryStub(channel)
 
         status_events: list[bool] = []
-        mqtt_consumer = CollectorMQTTConsumer(
-            servicer=servicer,
+        mqtt_consumer = AsyncMQTTConsumer(
+            on_reading=servicer.ingest_reading_async,
             broker_host=broker_host,
             broker_port=broker_port,
             on_status_change=status_events.append,
