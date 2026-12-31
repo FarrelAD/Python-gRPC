@@ -1,0 +1,35 @@
+name: Feature or Learning Topic Request
+description: Suggest an improvement, new gRPC pattern example, or documentation update
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Have an idea to improve Python-gRPC or make it easier to learn from? Share it here!
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem or learning goal does this address?
+      description: Explain what you're trying to achieve or learn.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: Describe the feature, example, or documentation you'd like to see.
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - "gRPC / Protobuf"
+        - "FastAPI / REST / SSE"
+        - "MQTT / Sensor / Firmware"
+        - "Database / Migrations"
+        - "Docker / Infrastructure"
+        - "Documentation / Learning Guide"
+        - "Other"

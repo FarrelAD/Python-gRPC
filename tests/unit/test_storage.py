@@ -4,12 +4,12 @@ from __future__ import annotations
 
 import pytest
 
-from python_grpc.core.storage import (
+from oyivolt_mbem.core.storage import (
     InMemoryTelemetryRepository,
     PostgresTelemetryRepository,
     normalize_postgres_url,
 )
-from python_grpc.proto import pzem_004t_pb2
+from oyivolt_mbem.proto import pzem_004t_pb2
 
 
 @pytest.mark.parametrize(

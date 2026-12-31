@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-from python_grpc.apps.external_service.config import ExternalSettings
-from python_grpc.apps.onsite_fastapi.config import OnsiteSettings
+from oyivolt_mbem.apps.external_service.config import ExternalSettings
+from oyivolt_mbem.apps.onsite_fastapi.config import OnsiteSettings
 
 
 def test_onsite_settings_env_overrides(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -28,3 +28,21 @@ def test_external_settings_env_overrides(monkeypatch: pytest.MonkeyPatch) -> Non
     cfg = ExternalSettings(_env_file=None)
     assert cfg.grpc_port == 50055
     assert cfg.http_port == 9090
+
+
+@pytest.mark.parametrize(
+    ("raw_value", "expected"),
+    [
+        ("", {}),
+        ("BLDG-01=tok1,BLDG-02=tok2", {"BLDG-01": "tok1", "BLDG-02": "tok2"}),
+        ('{"BLDG-01": "tok1"}', {"BLDG-01": "tok1"}),
+    ],
+)
+def test_external_settings_grpc_building_tokens_env(
+    monkeypatch: pytest.MonkeyPatch,
+    raw_value: str,
+    expected: dict[str, str],
+) -> None:
+    monkeypatch.setenv("GRPC_BUILDING_TOKENS", raw_value)
+    cfg = ExternalSettings(_env_file=None)
+    assert cfg.grpc_building_tokens == expected

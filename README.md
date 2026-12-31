@@ -1,6 +1,12 @@
-# Python gRPC — PZEM-004t Experimental Microservices & Learning Lab
+# Multi-Building Energy Monitoring — Python gRPC & ESP32 Lab
 
-A hands-on experimental project exploring **gRPC in Python** (`grpc.aio`) combined with an **ESP32 + Peacefair PZEM-004T** electrical monitoring system.
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![Python 3.14](https://img.shields.io/badge/Python-3.14-3776AB.svg?logo=python&logoColor=white)](https://www.python.org/)
+[![CI Pipeline](https://github.com/OyiVolt/multi-building-energy-grpc/actions/workflows/ci.yml/badge.svg)](https://github.com/OyiVolt/multi-building-energy-grpc/actions/workflows/ci.yml)
+[![Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff/ruff)
+[![Pyrefly](https://img.shields.io/badge/Type%20Check-Pyrefly%20Strict-6f42c1.svg)](https://pyrefly.org/)
+
+An open-source **multi-building electrical energy monitoring** research & learning lab by **[OyiVolt](https://github.com/OyiVolt)** (IT & Electrical Engineering collaboration), exploring **gRPC in Python** (`grpc.aio`) with distributed **ESP32 + Peacefair PZEM-004T** edge nodes.
 
 ### Experiment Context (2-Site Topology)
 
@@ -15,9 +21,13 @@ This project models **two separate places/networks**:
 
 ## Architecture
 
-![Python-gRPC — PZEM-004t Microservices Architecture](docs/assets/architecture.svg)
+### Logical / Docker Compose Topology
+![OyiVolt MBEM — PZEM-004t Microservices Architecture](docs/assets/logical-architecture.svg)
 
-> For the full 2-site architecture breakdown, network isolation (`building-local-network` vs. `external-network`), sequence flows, and instructions on editing [`docs/diagrams/architecture.drawio`](docs/diagrams/architecture.drawio), see **[docs/architecture.md](docs/architecture.md)**.
+### Physical Deployment & Network Boundaries
+![OyiVolt MBEM — Physical Architecture & Deployment Boundaries](docs/assets/physical-architecture.svg)
+
+> For the full 2-site architecture breakdown, network isolation (`building-local-network` vs. `external-network`), physical boundaries, sequence flows, and instructions on editing [`docs/diagrams/logical-architecture.drawio`](docs/diagrams/logical-architecture.drawio) and [`docs/diagrams/physical-architecture.drawio`](docs/diagrams/physical-architecture.drawio), see **[docs/architecture.md](docs/architecture.md)**.
 
 ### Key Features & Patterns Explored
 
@@ -30,26 +40,27 @@ This project models **two separate places/networks**:
   - **gRPC & REST Auth**: `AuthClientInterceptor` + `ServerAuthInterceptor` (`GRPC_AUTH_TOKEN`, `hmac.compare_digest`) for Place 1 → Place 2 gRPC, plus `API_AUTH_TOKEN` (`Authorization: Bearer` / `X-API-Key`) for `/api/*`.
   - **Dual Caddy**: `infrastructure/caddy/Caddyfile.onsite` (`tls internal` for Place 1 LAN) and `infrastructure/caddy/Caddyfile.external` (public HTTPS + gRPC-over-TLS `h2c://external-service:50051` for Place 2).
 - **Shared Pub/Sub, Health Probes & Packaging**:
-  - Bounded in-process [`TelemetryPubSubHub`](src/python_grpc/core/common/pubsub.py) for SSE and gRPC `Subscribe()`.
+  - Bounded in-process [`TelemetryPubSubHub`](src/oyivolt_mbem/core/common/pubsub.py) for SSE and gRPC `Subscribe()`.
   - Production `/health/live` and `/health/ready` probes with `Cache-Control: no-store`, 2s DB ping timeout, graceful shutdown `503` drain, and Place 1 `degraded` (`200 OK`) mode when MQTT or WAN is temporarily unavailable.
   - Single `pyproject.toml` with per-service optional extras (`onsite`, `external`, `sensor`).
 - **Container Orchestration & 2-Site Ansible IaC**:
   - Multi-file Docker Compose (`compose.yaml`, `compose.override.yaml`, `compose.prod.yaml` with `site` / `external` profiles) plus Ansible roles and playbooks in [`infrastructure/ansible/`](infrastructure/ansible/README.md).
 
-### The five gRPC RPCs
+### The six gRPC RPCs
 
 | RPC | Type | Direction | Meaning |
 |---|---|---|---|
 | `ReportReading` | unary-unary | client → server | Place 1 pushes one reading, gets an `Ack` |
-| `ReportReadings` | client-streaming | client ⇉ server | batch upload, server replies with a `BatchSummary` |
-| `Subscribe` | server-streaming | server ⇉ client | server streams live readings for a device |
-| `StreamTelemetry` | bidi-streaming | client ⇄ server | continuous two-way exchange, ack per reading |
-| `GetReadings` | unary-unary | client → server | query persisted readings history from PostgreSQL / repository |
+| `ReportReadings` | client-streaming | client ⇉ server | Outbox batch catch-up upload, server replies with a `BatchSummary` |
+| `Subscribe` | server-streaming | server ⇉ client | Server streams live readings for a device/building |
+| `StreamTelemetry` | bidi-streaming | client ⇄ server | Persistent live telemetry stream, ack per reading |
+| `GetReadings` | unary-unary | client → server | Query persisted readings history from PostgreSQL / repository |
+| `BuildingControl` | bidi-streaming | server ⇄ client | Central platform pushes downlink `BuildingCommand`s; building replies with `CommandAck` |
 
 ### File layout
 
 ```
-src/python_grpc/
+src/oyivolt_mbem/              # OyiVolt MBEM (Multi-Building Energy Monitoring) package
   proto/                       # protobuf schema + generated stubs (gitignored)
     pzem_004t.proto            # schema (authoritative)
     pzem_004t_pb2.py           # generated by scripts/gen_proto.py
@@ -80,7 +91,7 @@ src/python_grpc/
       models.py                # OnsiteBase & OnsiteTelemetryReadingModel (synced_at)
       repository.py            # OnsitePostgresRepository (list_unsynced / mark_synced)
       routers/                 # health, devices, telemetry APIRouters
-      __main__.py              # CLI entry point (python -m python_grpc.apps.onsite_fastapi)
+      __main__.py              # CLI entry point (python -m oyivolt_mbem.apps.onsite_fastapi)
     external_service/          # Place 2: External FastAPI + Embedded gRPC Server
       app.py                   # FastAPI app factory, embedded grpc.aio.Server, lifespan & CLI
       config.py                # ExternalSettings (pydantic-settings)
@@ -88,20 +99,20 @@ src/python_grpc/
       models.py                # ExternalBase & ExternalTelemetryReadingModel
       repository.py            # ExternalPostgresRepository
       routers/                 # health, devices, telemetry APIRouters
-      __main__.py              # CLI entry point (python -m python_grpc.apps.external_service)
+      __main__.py              # CLI entry point (python -m oyivolt_mbem.apps.external_service)
     mqtt_sensor_node/          # Edge-tier: Simulated ESP32 MQTT Sensor Node
       app.py                   # sensor reading & MQTT JSON publishing loop
-      __main__.py              # CLI entry point (python -m python_grpc.apps.mqtt_sensor_node)
+      __main__.py              # CLI entry point (python -m oyivolt_mbem.apps.mqtt_sensor_node)
 migrations/                    # Separate Alembic database migrations
   onsite/                      # Place 1 migrations (alembic.onsite.ini)
   external/                    # Place 2 migrations (alembic.external.ini)
 docs/                          # Architecture & technical documentation
   architecture.md              # Detailed architecture, sequence flows & editing guide
   assets/
-    architecture.svg           # Self-contained rendered architecture diagram
-    logos/                     # Service logos used in documentation diagrams
+    logical-architecture.svg      # Self-contained rendered logical architecture diagram
+    logos/                        # Service logos used in documentation diagrams
   diagrams/
-    architecture.drawio        # Editable Draw.io source diagram
+    logical-architecture.drawio   # Editable Draw.io logical architecture diagram
 scripts/
   gen_proto.py                 # regenerate protobuf stubs from .proto
 tests/
@@ -153,12 +164,12 @@ poetry run pre-commit install
 
 #### 1. Start the Place 2 External Service (Terminal 1)
 ```bash
-poetry run python -m python_grpc.apps.external_service --grpc-host 0.0.0.0 --grpc-port 50051 --http-host 0.0.0.0 --http-port 8080
+poetry run python -m oyivolt_mbem.apps.external_service --grpc-host 0.0.0.0 --grpc-port 50051 --http-host 0.0.0.0 --http-port 8080
 ```
 
 #### 2. Start the Place 1 On-Site FastAPI Server (Terminal 2)
 ```bash
-poetry run python -m python_grpc.apps.onsite_fastapi --host 0.0.0.0 --port 8000 --mqtt-host localhost --mqtt-port 1883 --external-grpc-target localhost:50051
+poetry run python -m oyivolt_mbem.apps.onsite_fastapi --host 0.0.0.0 --port 8000 --mqtt-host localhost --mqtt-port 1883 --external-grpc-target localhost:50051
 ```
 Open your browser at `http://localhost:8000/docs` (Place 1) or `http://localhost:8080/docs` (Place 2) to test Swagger UI, or send a cURL request to Place 1:
 ```bash
@@ -171,14 +182,17 @@ curl -X POST "http://localhost:8000/api/telemetry" \
 If you have an MQTT broker running (such as Mosquitto on port 1883):
 ```bash
 # Start Simulated ESP32 reading PZEM-004T and publishing over MQTT
-poetry run python -m python_grpc.apps.mqtt_sensor_node --broker-host localhost --broker-port 1883 --device-id ESP32-PZEM-01 --count 5
+poetry run python -m oyivolt_mbem.apps.mqtt_sensor_node --broker-host localhost --broker-port 1883 --device-id ESP32-PZEM-01 --count 5
 ```
 
 ### Option B: Running with Docker Compose
-Spin up the entire microservice topology (Mosquitto MQTT broker, Collector with embedded MQTT, and REST Gateway):
+Spin up the entire microservice topology (Mosquitto MQTT broker, Place 1 On-Site server, and Place 2 Central Multi-Building Platform):
 ```bash
 # Include dev profile to also run the simulated mqtt-sensor-node
 docker compose --profile dev up --build
+
+# Or include multi-building profile to simulate 2 buildings (BLDG-01 & BLDG-02) streaming to Place 2
+docker compose --profile dev --profile multi-building up --build
 ```
 
 ### Option C: Real Hardware Edge Node (ESP32 + PZEM-004T)
@@ -195,7 +209,7 @@ pio run -d firmware/esp32-pzem004t -t upload -t monitor
 
 ```bash
 # Fast unit & in-process tests in tests/unit/ (default)
-poetry run pytest -v --cov=python_grpc
+poetry run pytest -v --cov=oyivolt_mbem
 
 # Docker container integration tests in tests/integration/ (requires Docker daemon)
 poetry run pytest -m integration -v
@@ -235,7 +249,7 @@ poetry run tox -e typecheck
 The container runtime defaults to Python 3.14:
 ```bash
 # Default build (Python 3.14)
-docker build -t python-grpc:3.14 .
+docker build -t oyivolt-mbem:3.14 .
 
 # Or using Docker Compose:
 docker compose build
@@ -277,7 +291,7 @@ The repository includes preconfigured GitHub Actions workflows in `.github/workf
 1. **Continuous Integration (`.github/workflows/ci.yml`)**:
    - Triggers on PRs to `main` and reads the Python version from `.python-version` (`3.14`).
    - **Lint, Type Check & Proto Verification**: Runs `ruff check`, `ruff format --check`, `pyrefly check`, and Protobuf stub generation.
-   - **Test Suite**: Executes the unit test suite (`poetry run pytest -v --cov=python_grpc`).
+   - **Test Suite**: Executes the unit test suite (`poetry run pytest -v --cov=oyivolt_mbem`).
    - **Container Integration Tests (Testcontainers)**: Runs Docker-backed integration tests (`poetry run pytest -m integration -v`).
 
 2. **Manual Deployment to Target Server (`.github/workflows/deploy.yml`)**:
@@ -298,5 +312,40 @@ To deploy to a remote server, configure these in **Settings -> Secrets and varia
 - `SERVER_HOST`: Remote server IP address or hostname
 - `SERVER_USER`: Remote SSH username (e.g. `ubuntu`)
 - `SERVER_SSH_KEY`: Private SSH key authorized on the server
-- `SERVER_DEPLOY_PATH`: Target directory on the server containing `compose.yaml` and `compose.prod.yaml` (default: `/opt/python-grpc`)
+- `SERVER_DEPLOY_PATH`: Target directory on the server containing `compose.yaml` and `compose.prod.yaml` (default: `/opt/oyivolt-mbem`)
 - `SERVER_PORT`: (Optional) SSH port, defaults to 22
+
+---
+
+## Community & Contributing
+
+Contributions, learning questions, and improvements are warmly welcomed!
+
+- **Contributing Guide**: See [CONTRIBUTING.md](CONTRIBUTING.md) for local setup, Protobuf stub generation, and CI checks (`ruff`, `pyrefly`, `pytest`).
+- **Code of Conduct**: Please read our [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) to help keep this space welcoming for learners.
+- **Security Policy**: Found a vulnerability? See [SECURITY.md](SECURITY.md) for responsible private reporting instructions.
+- **Questions & Ideas**: Start a conversation in [GitHub Discussions](https://github.com/OyiVolt/multi-building-energy-grpc/discussions) or open an issue using our [Issue Templates](https://github.com/OyiVolt/multi-building-energy-grpc/issues/new/choose).
+
+---
+
+## License & Attribution
+
+This project is open-source and free for anyone to **learn from, study, modify, and build upon** under the **[MIT License](LICENSE)** (`Copyright (c) 2026-2027 OyiVolt`).
+
+### How to Mention or Cite Us
+
+If you use this project in your own implementation, coursework, blog post, video, or research, please keep the copyright notice and credit **OyiVolt**:
+
+- **Quick Mention (Markdown / README / Blog)**:
+  ```markdown
+  Built with / inspired by [Multi-Building Energy Monitoring (Python gRPC & ESP32 Lab)](https://github.com/OyiVolt/multi-building-energy-grpc) by [OyiVolt](https://github.com/OyiVolt) (MIT License).
+  ```
+- **Academic / Formal Citation**: GitHub automatically generates APA and BibTeX citations via the **"Cite this repository"** button in the sidebar (powered by [`CITATION.cff`](CITATION.cff)):
+  ```bibtex
+  @software{oyivolt_multi_building_energy_grpc,
+    author  = {OyiVolt and Dinata, Farrel Augusta},
+    title   = {Multi-Building Energy Monitoring — Python gRPC & ESP32 Lab},
+    url     = {https://github.com/OyiVolt/multi-building-energy-grpc},
+    license = {MIT}
+  }
+  ```

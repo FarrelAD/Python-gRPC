@@ -1,0 +1,42 @@
+"""Configuration settings for the Place 1 On-Site FastAPI service."""
+
+from pydantic import Field
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class OnsiteSettings(BaseSettings):
+    """Environment-backed settings for the Place 1 On-Site FastAPI server."""
+
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
+
+    host: str = "0.0.0.0"
+    port: int = Field(default=8000, ge=1, le=65535)
+    log_level: str = "INFO"
+    building_id: str = "BLDG-01"
+
+    database_url: str | None = None
+
+    mqtt_broker_host: str | None = None
+    mqtt_broker_port: int = Field(default=1883, ge=1, le=65535)
+    mqtt_topic: str = "devices/+/telemetry"
+    mqtt_username: str | None = None
+    mqtt_password: str | None = None
+    mqtt_tls_enabled: bool = False
+    mqtt_ca_cert_path: str | None = None
+    mqtt_tls_insecure: bool = False
+
+    external_grpc_target: str | None = None
+    external_grpc_tls: bool = False
+    external_grpc_ca_cert: str | None = None
+    external_grpc_auth_token: str | None = None
+    grpc_forward_queue_size: int = Field(default=1000, ge=1, le=100_000)
+    grpc_outbox_batch_size: int = Field(default=100, ge=1, le=5000)
+    api_auth_token: str | None = None
+    cors_origins: list[str] = ["*"]
+
+
+settings = OnsiteSettings()

@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Questions & Learning Discussions
+    url: https://github.com/OyiVolt/multi-building-energy-grpc/discussions
+    about: Ask questions, share what you built, or discuss gRPC & IoT concepts with the community.
+  - name: Architecture & System Design Docs
+    url: https://github.com/OyiVolt/multi-building-energy-grpc/blob/main/docs/architecture.md
+    about: Read the 2-site architecture, sequence flows, and physical deployment guide.

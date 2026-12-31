@@ -3,7 +3,7 @@
 Run from the repository root:
     poetry run python scripts/gen_proto.py
 
-Automatically discovers all `*.proto` files located in `src/python_grpc/proto/`
+Automatically discovers all `*.proto` files located in `src/oyivolt_mbem/proto/`
 and compiles them into:
     - `*_pb2.py` (Protobuf message classes)
     - `*_pb2.pyi` (Protobuf type stubs)
@@ -18,7 +18,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "src"
-PROTO_DIR = SRC / "python_grpc" / "proto"
+PROTO_DIR = SRC / "oyivolt_mbem" / "proto"
 
 
 def main() -> None:

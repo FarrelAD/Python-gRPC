@@ -2,16 +2,16 @@
 
 ## Executive Summary
 
-`Python-gRPC` is an experimental **two-site IoT electrical telemetry pipeline** built around **PZEM-004T** AC power meter readings, **MQTT**, **FastAPI**, **PostgreSQL 18**, and **gRPC (HTTP/2)**.
+**Multi-Building Energy Monitoring (`multi-building-energy-grpc`)** is an [OyiVolt](https://github.com/OyiVolt) IT & Electrical Engineering research case study implementing a **multi-building IoT electrical telemetry pipeline** built around **PZEM-004T** AC power meter readings, **MQTT**, **FastAPI**, **PostgreSQL 18**, and **gRPC (HTTP/2)**.
 
-The experiment models **two physically and network-separated places**:
+The experiment models **two physically and network-separated places** (multiple **Place 1** buildings reporting to one **Place 2** central platform):
 
-1. **Place 1 — Building Local Network (On-Site)**:
+1. **Place 1 — Building Local Network (On-Site, `BLDG-01`, `BLDG-02`, ...)**:
    - Hardware: **ESP32 + Peacefair PZEM-004T** sensor nodes installed at the electrical panel.
    - Local Server (same LAN as ESP32): **Eclipse Mosquitto** MQTT broker (`:1883`), a **Python FastAPI** backend for local ingestion/APIs, and a local **PostgreSQL 18** database storing all on-site telemetry.
-   - An outbound **gRPC client/forwarder** streams readings from Place 1 to Place 2 (`Option A: Outbound Push`, so the building network needs **no open inbound ports** behind NAT/firewalls).
-2. **Place 2 — Outside Network (External / Cloud Service)**:
-   - External service outside the building network running a **gRPC Server** (`:50051`) to receive pushed telemetry from Place 1, plus an HTTP/REST API (fronted by **Caddy** HTTPS reverse proxy in production) consumed by **Web / Mobile client applications**.
+   - An outbound **gRPC client/forwarder** (`GrpcOutboundForwarder`) maintains persistent HTTP/2 streams to Place 2: **`ReportReadings`** (client-streaming) to drain the PostgreSQL outbox after outages, **`StreamTelemetry`** (bidi-streaming) for live readings, and **`BuildingControl`** (bidi-streaming) to receive downlink commands behind NAT/firewalls.
+2. **Place 2 — Central Multi-Building Platform (Outside Network / Cloud)**:
+   - Central service outside the building networks running an embedded **gRPC Server** (`:50051`) with **per-building Bearer tokens** (`GRPC_BUILDING_TOKENS` + `x-building-id`), aggregating fleet telemetry across buildings (`/api/buildings`), dispatching downlink commands (`POST /api/buildings/{building_id}/commands`), and serving REST/SSE APIs to **Web / Mobile client applications**.
 
 > [!NOTE]
 > **Dual Reverse Proxy, Auth, Outbox & Separate Migrations**:
@@ -20,7 +20,24 @@ The experiment models **two physically and network-separated places**:
 > - **Outbox & Retries**: `onsite-fastapi` uses `tenacity` jittered exponential backoff + a PostgreSQL `synced_at` outbox so unsent readings survive container restarts.
 > - **Separate Migrations**: Place 1 (`alembic.onsite.ini` → `migrations/onsite/`) and Place 2 (`alembic.external.ini` → `migrations/external/`) evolve independently.
 
-![Python-gRPC — PZEM-004t Microservices Architecture](assets/architecture.svg)
+![OyiVolt MBEM — PZEM-004t Microservices Architecture](assets/logical-architecture.svg)
+
+---
+
+## Physical Architecture & Deployment Boundaries
+
+While the diagram above shows the **logical Docker Compose service topology** (containers, internal DNS aliases, and protocol flows), the diagram below—modeled after **Cisco Packet Tracer's Physical Workspace**—shows **where hardware physically lives** across rooms, racks, physical cabling/RF media, and site boundaries:
+
+![OyiVolt MBEM — Physical Architecture & Deployment Boundaries](assets/physical-architecture.svg)
+
+| Physical Space / Boundary | Physical Hardware & Mounting | Physical Media & Security Perimeter |
+|---|---|---|
+| **Room 1: Electrical Room (MDP)** | `230V AC Breaker Panel` + `100A Split-Core CT` → `PZEM-004T v3.0` (DIN-rail) → `ESP32-D0WD-V3` (low-voltage junction box) | `230V AC` + CT leads → `4-Pin UART (3.3V)` via `5V→3.3V` level shifter; optocoupler **HV / LV isolation** |
+| **Room 2: Corridor / Office Floor** | Ceiling `Wi-Fi AP` + `Facility Operator` laptop/tablet | `2.4 GHz Wi-Fi RF` (802.11n/ac) inside the building |
+| **Room 3: Server Closet (MDF Rack)** | `On-Site Edge Server` (Mini-PC / RPi5 + SSD + UPS) + `Building Switch & NAT Router` + `4G LTE Modem / Gateway` | `Cat6 Ethernet` between AP, Switch/Router, Edge Server, and 4G Modem; **NAT / Firewall (zero inbound ports)** |
+| **4G LTE Carrier / WAN** | Cellular telecom network linking `BLDG-01`, `BLDG-02`, ... to the remote facility | `4G LTE WAN` cellular uplink across untrusted carrier infrastructure |
+| **Remote Data Center (`Rack-01`)** | `Data Center Edge Firewall` + `Cloud VPS / Bare-Metal Server` (NVMe / RAID) | `Cat6 / SFP+` top-of-rack cabling; UFW allows only `:80 / :443` |
+| **Remote User Sites** | HQ Laptop / Mobile devices | `4G/5G Cellular` or public broadband → ISP WAN → Data Center |
 
 ---
 
@@ -83,9 +100,11 @@ sequenceDiagram
     LocalAPI->>PG: "INSERT reading (async SQLAlchemy)"
     PG-->>LocalAPI: "Commit OK"
 
-    Note over LocalAPI,ExtSvc: Cross-Network Transfer (Outbound gRPC Push, NAT-Friendly)
-    LocalAPI->>ExtSvc: "gRPC StreamTelemetry() / ReportReading() over HTTP/2"
-    ExtSvc-->>LocalAPI: "gRPC Ack"
+    Note over LocalAPI,ExtSvc: Cross-Network Transfer (Outbound gRPC Streaming, NAT-Friendly)
+    LocalAPI->>ExtSvc: "gRPC ReportReadings() outbox catch-up / StreamTelemetry() live bidi stream"
+    ExtSvc-->>LocalAPI: "gRPC BatchSummary / per-reading Ack"
+    ExtSvc-->>LocalAPI: "gRPC BuildingControl() downlink commands (e.g. SET_SAMPLE_INTERVAL)"
+    LocalAPI->>ExtSvc: "gRPC CommandAck"
 
     Note over Client,ExtSvc: Place 2 — External Client Consumption
     Client->>Caddy: "GET /api/telemetry or SSE stream (HTTPS)"
@@ -106,16 +125,16 @@ sequenceDiagram
 
 ## Editing the Architecture Diagram
 
-The architecture diagram is maintained as an editable Draw.io source file alongside its rendered SVG:
+The architecture diagrams are maintained as editable Draw.io source files alongside their rendered SVGs:
 
-- **Editable Source**: [`docs/diagrams/architecture.drawio`](diagrams/architecture.drawio)
-- **Rendered Output**: [`docs/assets/architecture.svg`](assets/architecture.svg)
+- **Logical / Software Architecture**: [`docs/diagrams/logical-architecture.drawio`](diagrams/logical-architecture.drawio) → [`docs/assets/logical-architecture.svg`](assets/logical-architecture.svg)
+- **Physical / Deployment Architecture**: [`docs/diagrams/physical-architecture.drawio`](diagrams/physical-architecture.drawio) → [`docs/assets/physical-architecture.svg`](assets/physical-architecture.svg)
 - **Service Logos**: [`docs/assets/logos/`](assets/logos/)
 
 ### How to Update
 
-1. Open `docs/diagrams/architecture.drawio` using either:
+1. Open `docs/diagrams/logical-architecture.drawio` or `docs/diagrams/physical-architecture.drawio` using either:
    - **VS Code**: Install the *Draw.io Integration* extension (`hediet.vscode-drawio`) and open the file directly in your editor.
-   - **Web / Desktop**: Open [app.diagrams.net](https://app.diagrams.net/) or Draw.io Desktop and load `docs/diagrams/architecture.drawio`.
-2. Make your edits (add services, move boxes, update labels or arrows).
-3. Export the updated diagram as an **SVG** with embedded images to `docs/assets/architecture.svg` (in Draw.io: `File -> Export as -> SVG...`, ensuring **Include a copy of my diagram** is unchecked or **Embed Images** is enabled so logos render on GitHub).
+   - **Web / Desktop**: Open [app.diagrams.net](https://app.diagrams.net/) or Draw.io Desktop and load the `.drawio` file.
+2. Make your edits (add services, move boxes, update labels or arrows) and validate with `python .agents/skills/drawio-architecture-style/scripts/validate_drawio.py <file.drawio>`.
+3. Export the updated diagram as a light-theme **SVG** with embedded images to `docs/assets/` (e.g. `draw.io.exe --export --format svg --theme light --border 32 --embed-svg-images --output docs/assets/physical-architecture.svg docs/diagrams/physical-architecture.drawio`).

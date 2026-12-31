@@ -10,10 +10,10 @@ import pytest
 from testcontainers.core.container import DockerContainer
 from testcontainers.core.wait_strategies import LogMessageWaitStrategy
 
-from python_grpc.apps.mqtt_sensor_node.app import run_sensor_node
-from python_grpc.core.common.mqtt import AsyncMQTTConsumer
-from python_grpc.core.common.servicer import DeviceTelemetryServicer
-from python_grpc.proto import pzem_004t_pb2, pzem_004t_pb2_grpc
+from oyivolt_mbem.apps.mqtt_sensor_node.app import run_sensor_node
+from oyivolt_mbem.core.common.mqtt import AsyncMQTTConsumer
+from oyivolt_mbem.core.common.servicer import DeviceTelemetryServicer
+from oyivolt_mbem.proto import pzem_004t_pb2, pzem_004t_pb2_grpc
 
 pytestmark = pytest.mark.integration
 

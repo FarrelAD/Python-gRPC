@@ -1,6 +1,6 @@
 # 2-Site Infrastructure as Code (Ansible)
 
-Idempotent Ansible roles and playbooks for bootstrapping Ubuntu/Debian hosts and deploying the `Python-gRPC` 2-site production stacks:
+Idempotent Ansible roles and playbooks for bootstrapping Ubuntu/Debian hosts and deploying the `multi-building-energy-grpc` 2-site production stacks:
 - **Place 1 (`[onsite]`)**: Building LAN server (`mqtt-broker`, `onsite-postgres`, `onsite-migrate`, `onsite-fastapi`, `onsite-caddy`).
 - **Place 2 (`[external]`)**: External Cloud VPS (`external-postgres`, `external-migrate`, `external-service`, `caddy`).
 

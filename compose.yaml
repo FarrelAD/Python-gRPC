@@ -38,7 +38,7 @@ services:
     restart: unless-stopped
 
   mqtt-sensor-node:
-    image: ${IMAGE_NAME:-python-grpc}-sensor:${IMAGE_TAG:-latest}
+    image: ${IMAGE_NAME:-oyivolt-mbem}-sensor:${IMAGE_TAG:-latest}
     profiles: ["dev", "staging"]
     build:
       context: .
@@ -89,7 +89,7 @@ services:
     restart: unless-stopped
 
   onsite-migrate:
-    image: ${IMAGE_NAME:-python-grpc}-onsite:${IMAGE_TAG:-latest}
+    image: ${IMAGE_NAME:-oyivolt-mbem}-onsite:${IMAGE_TAG:-latest}
     build:
       context: .
       dockerfile: Dockerfile
@@ -110,7 +110,7 @@ services:
     restart: "no"
 
   onsite-fastapi:
-    image: ${IMAGE_NAME:-python-grpc}-onsite:${IMAGE_TAG:-latest}
+    image: ${IMAGE_NAME:-oyivolt-mbem}-onsite:${IMAGE_TAG:-latest}
     build:
       context: .
       dockerfile: Dockerfile
@@ -143,6 +143,7 @@ services:
       start_period: 10s
     environment:
       - LOG_LEVEL=${LOG_LEVEL:-INFO}
+      - BUILDING_ID=${BUILDING_ID:-BLDG-01}
       - MQTT_BROKER_HOST=broker.site.internal
       - MQTT_BROKER_PORT=1883
       - DATABASE_URL=postgresql://${POSTGRES_USER:-telemetry}:${POSTGRES_PASSWORD:-telemetry}@postgres.site.internal:5432/${POSTGRES_DB:-telemetry}
@@ -189,7 +190,7 @@ services:
     restart: unless-stopped
 
   external-migrate:
-    image: ${IMAGE_NAME:-python-grpc}-external:${IMAGE_TAG:-latest}
+    image: ${IMAGE_NAME:-oyivolt-mbem}-external:${IMAGE_TAG:-latest}
     build:
       context: .
       dockerfile: Dockerfile
@@ -203,6 +204,7 @@ services:
     environment:
       - DATABASE_URL=postgresql://${EXTERNAL_POSTGRES_USER:-telemetry}:${EXTERNAL_POSTGRES_PASSWORD:-telemetry}@postgres.external.internal:5432/${EXTERNAL_POSTGRES_DB:-telemetry}
       - GRPC_AUTH_TOKEN=${GRPC_AUTH_TOKEN:-}
+      - GRPC_BUILDING_TOKENS=${GRPC_BUILDING_TOKENS:-}
       - API_AUTH_TOKEN=${EXTERNAL_API_AUTH_TOKEN:-}
     env_file:
       - path: .env
@@ -212,7 +214,7 @@ services:
     restart: "no"
 
   external-service:
-    image: ${IMAGE_NAME:-python-grpc}-external:${IMAGE_TAG:-latest}
+    image: ${IMAGE_NAME:-oyivolt-mbem}-external:${IMAGE_TAG:-latest}
     build:
       context: .
       dockerfile: Dockerfile
@@ -248,6 +250,7 @@ services:
       - HTTP_PORT=8080
       - DATABASE_URL=postgresql://${EXTERNAL_POSTGRES_USER:-telemetry}:${EXTERNAL_POSTGRES_PASSWORD:-telemetry}@postgres.external.internal:5432/${EXTERNAL_POSTGRES_DB:-telemetry}
       - GRPC_AUTH_TOKEN=${GRPC_AUTH_TOKEN:-}
+      - GRPC_BUILDING_TOKENS=${GRPC_BUILDING_TOKENS:-}
       - API_AUTH_TOKEN=${EXTERNAL_API_AUTH_TOKEN:-}
     env_file:
       - path: .env
@@ -257,6 +260,62 @@ services:
         aliases:
           - external.cloud.internal
       external-network:
+    restart: unless-stopped
+
+  # =============================================================
+  # OPTIONAL SECOND BUILDING (--profile multi-building)
+  # =============================================================
+
+  onsite-fastapi-b:
+    image: ${IMAGE_NAME:-oyivolt-mbem}-onsite:${IMAGE_TAG:-latest}
+    profiles: ["multi-building"]
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        PYTHON_VERSION: ${PYTHON_VERSION:-3.14}
+        SERVICE_EXTRAS: onsite
+    command: onsite --host 0.0.0.0 --port 8001 --mqtt-host broker.site.internal --mqtt-port 1883 --external-grpc-target external.cloud.internal:50051
+    ports:
+      - "8001:8001"
+    depends_on:
+      mqtt-broker:
+        condition: service_healthy
+      external-service:
+        condition: service_healthy
+    environment:
+      - LOG_LEVEL=${LOG_LEVEL:-INFO}
+      - BUILDING_ID=BLDG-02
+      - PORT=8001
+      - MQTT_BROKER_HOST=broker.site.internal
+      - MQTT_BROKER_PORT=1883
+      - MQTT_TOPIC=buildings/bldg-02/devices/+/telemetry
+      - EXTERNAL_GRPC_TARGET=external.cloud.internal:50051
+      - EXTERNAL_GRPC_AUTH_TOKEN=${BLDG_02_GRPC_AUTH_TOKEN:-${GRPC_AUTH_TOKEN:-}}
+    networks:
+      building-local:
+      wan-grpc-bridge:
+    restart: unless-stopped
+
+  mqtt-sensor-node-b:
+    image: ${IMAGE_NAME:-oyivolt-mbem}-sensor:${IMAGE_TAG:-latest}
+    profiles: ["multi-building"]
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        PYTHON_VERSION: ${PYTHON_VERSION:-3.14}
+        SERVICE_EXTRAS: sensor
+    command: sensor-node --broker-host broker.site.internal --broker-port 1883 --device-id ESP32-PZEM-02 --topic buildings/bldg-02/devices/ESP32-PZEM-02/telemetry --count 5
+    depends_on:
+      mqtt-broker:
+        condition: service_healthy
+      onsite-fastapi-b:
+        condition: service_started
+    environment:
+      - LOG_LEVEL=${LOG_LEVEL:-INFO}
+    networks:
+      building-local:
     restart: unless-stopped
 
 networks:

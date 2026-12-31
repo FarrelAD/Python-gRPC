@@ -1,16 +1,33 @@
 [project]
-name = "python-grpc"
+name = "oyivolt-mbem"
 version = "0.1.0"
-description = ""
+description = "Multi-building electrical energy monitoring & telemetry lab using Python gRPC (HTTP/2), FastAPI, PostgreSQL, MQTT, and ESP32 + PZEM-004T edge nodes."
 authors = [
     {name = "Farrel Augusta Dinata",email = "farrel.apeiron@gmail.com"}
 ]
+license = "MIT"
 readme = "README.md"
 requires-python = ">=3.14,<3.15"
+keywords = ["energy-monitoring", "multi-building", "grpc", "fastapi", "mqtt", "iot", "pzem-004t", "esp32", "microservices", "postgresql"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Education",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.14",
+    "Topic :: Education",
+    "Topic :: System :: Networking",
+]
 dependencies = [
     "pydantic (>=2.14.4,<3.0.0)",
     "pydantic-settings (>=2.0,<3.0)",
 ]
+
+[project.urls]
+Homepage = "https://github.com/OyiVolt/multi-building-energy-grpc"
+Repository = "https://github.com/OyiVolt/multi-building-energy-grpc"
+Documentation = "https://github.com/OyiVolt/multi-building-energy-grpc/blob/main/docs/architecture.md"
+Issues = "https://github.com/OyiVolt/multi-building-energy-grpc/issues"
 
 [project.optional-dependencies]
 onsite = [
@@ -41,10 +58,10 @@ sensor = [
 ]
 
 [tool.poetry]
-packages = [{include = "python_grpc", from = "src"}]
+packages = [{include = "oyivolt_mbem", from = "src"}]
 
 [tool.fastapi]
-entrypoint = "python_grpc.apps.onsite_fastapi.app:app"
+entrypoint = "oyivolt_mbem.apps.onsite_fastapi.app:app"
 
 [tool.pyrefly]
 preset = "strict"
@@ -53,7 +70,7 @@ project-includes = [
     "**/*.ipynb",
 ]
 project-excludes = [
-    "**/python_grpc/proto/*_pb2*.py*",
+    "**/oyivolt_mbem/proto/*_pb2*.py*",
 ]
 
 [build-system]
@@ -82,8 +99,8 @@ dev = [
 target-version = "py314"
 line-length = 88
 extend-exclude = [
-    "src/python_grpc/proto/*_pb2*.py",
-    "src/python_grpc/proto/*_pb2*.pyi",
+    "src/oyivolt_mbem/proto/*_pb2*.py",
+    "src/oyivolt_mbem/proto/*_pb2*.pyi",
 ]
 
 [tool.ruff.lint]

@@ -23,15 +23,15 @@ show_help() {
 case "$1" in
     onsite|onsite-fastapi)
         shift
-        exec python -m python_grpc.apps.onsite_fastapi "$@"
+        exec python -m oyivolt_mbem.apps.onsite_fastapi "$@"
         ;;
     external|external-service)
         shift
-        exec python -m python_grpc.apps.external_service "$@"
+        exec python -m oyivolt_mbem.apps.external_service "$@"
         ;;
     sensor-node|mqtt-sensor-node)
         shift
-        exec python -m python_grpc.apps.mqtt_sensor_node "$@"
+        exec python -m oyivolt_mbem.apps.mqtt_sensor_node "$@"
         ;;
     migrate-onsite)
         shift

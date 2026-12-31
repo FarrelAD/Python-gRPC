@@ -2,7 +2,7 @@
  * ESP32-D0WD-V3 + Peacefair PZEM-004T v3.0 MQTT Edge Telemetry Node.
  *
  * Reads AC electrical metrics over UART2 (Modbus RTU) and publishes JSON
- * payloads matching `python_grpc.apps.collector.schemas.MQTTReadingPayload`
+ * payloads matching `oyivolt_mbem.core.common.schemas.MQTTReadingPayload`
  * to `devices/<DEVICE_ID>/telemetry`.
  */
 
