@@ -19,9 +19,20 @@ class TelemetryReadingMixin:
     @declared_attr.directive
     @classmethod
     def __table_args__(cls) -> tuple[Index, ...]:
-        return (Index("ix_telemetry_device_ts", "device_id", "timestamp_unix_ms"),)
+        return (
+            Index("ix_telemetry_device_ts", "device_id", "timestamp_unix_ms"),
+            Index(
+                "ix_telemetry_building_device_ts",
+                "building_id",
+                "device_id",
+                "timestamp_unix_ms",
+            ),
+        )
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    building_id: Mapped[str] = mapped_column(
+        String(128), nullable=False, server_default="DEFAULT-BUILDING"
+    )
     device_id: Mapped[str] = mapped_column(String(128), nullable=False)
     device_type: Mapped[str] = mapped_column(String(64), nullable=False)
     timestamp_unix_ms: Mapped[int] = mapped_column(BigInteger, nullable=False)
@@ -38,6 +49,7 @@ class TelemetryReadingMixin:
     @classmethod
     def from_proto(cls, report: pzem_004t_pb2.ReadingReport) -> Self:
         obj = cls()
+        obj.building_id = report.building_id or "DEFAULT-BUILDING"
         obj.device_id = report.device_id
         obj.device_type = report.device_type
         obj.timestamp_unix_ms = report.timestamp_unix_ms
@@ -51,6 +63,7 @@ class TelemetryReadingMixin:
 
     def to_proto(self) -> pzem_004t_pb2.ReadingReport:
         return pzem_004t_pb2.ReadingReport(
+            building_id=self.building_id,
             device_id=self.device_id,
             device_type=self.device_type,
             timestamp_unix_ms=self.timestamp_unix_ms,

@@ -2,16 +2,16 @@
 
 ## Executive Summary
 
-`Python-gRPC` is an experimental **two-site IoT electrical telemetry pipeline** built around **PZEM-004T** AC power meter readings, **MQTT**, **FastAPI**, **PostgreSQL 18**, and **gRPC (HTTP/2)**.
+`Python-gRPC` is an experimental **multi-building IoT electrical telemetry pipeline** built around **PZEM-004T** AC power meter readings, **MQTT**, **FastAPI**, **PostgreSQL 18**, and **gRPC (HTTP/2)**.
 
-The experiment models **two physically and network-separated places**:
+The experiment models **two physically and network-separated places** (multiple **Place 1** buildings reporting to one **Place 2** central platform):
 
-1. **Place 1 — Building Local Network (On-Site)**:
+1. **Place 1 — Building Local Network (On-Site, `BLDG-01`, `BLDG-02`, ...)**:
    - Hardware: **ESP32 + Peacefair PZEM-004T** sensor nodes installed at the electrical panel.
    - Local Server (same LAN as ESP32): **Eclipse Mosquitto** MQTT broker (`:1883`), a **Python FastAPI** backend for local ingestion/APIs, and a local **PostgreSQL 18** database storing all on-site telemetry.
-   - An outbound **gRPC client/forwarder** streams readings from Place 1 to Place 2 (`Option A: Outbound Push`, so the building network needs **no open inbound ports** behind NAT/firewalls).
-2. **Place 2 — Outside Network (External / Cloud Service)**:
-   - External service outside the building network running a **gRPC Server** (`:50051`) to receive pushed telemetry from Place 1, plus an HTTP/REST API (fronted by **Caddy** HTTPS reverse proxy in production) consumed by **Web / Mobile client applications**.
+   - An outbound **gRPC client/forwarder** (`GrpcOutboundForwarder`) maintains persistent HTTP/2 streams to Place 2: **`ReportReadings`** (client-streaming) to drain the PostgreSQL outbox after outages, **`StreamTelemetry`** (bidi-streaming) for live readings, and **`BuildingControl`** (bidi-streaming) to receive downlink commands behind NAT/firewalls.
+2. **Place 2 — Central Multi-Building Platform (Outside Network / Cloud)**:
+   - Central service outside the building networks running an embedded **gRPC Server** (`:50051`) with **per-building Bearer tokens** (`GRPC_BUILDING_TOKENS` + `x-building-id`), aggregating fleet telemetry across buildings (`/api/buildings`), dispatching downlink commands (`POST /api/buildings/{building_id}/commands`), and serving REST/SSE APIs to **Web / Mobile client applications**.
 
 > [!NOTE]
 > **Dual Reverse Proxy, Auth, Outbox & Separate Migrations**:
@@ -83,9 +83,11 @@ sequenceDiagram
     LocalAPI->>PG: "INSERT reading (async SQLAlchemy)"
     PG-->>LocalAPI: "Commit OK"
 
-    Note over LocalAPI,ExtSvc: Cross-Network Transfer (Outbound gRPC Push, NAT-Friendly)
-    LocalAPI->>ExtSvc: "gRPC StreamTelemetry() / ReportReading() over HTTP/2"
-    ExtSvc-->>LocalAPI: "gRPC Ack"
+    Note over LocalAPI,ExtSvc: Cross-Network Transfer (Outbound gRPC Streaming, NAT-Friendly)
+    LocalAPI->>ExtSvc: "gRPC ReportReadings() outbox catch-up / StreamTelemetry() live bidi stream"
+    ExtSvc-->>LocalAPI: "gRPC BatchSummary / per-reading Ack"
+    ExtSvc-->>LocalAPI: "gRPC BuildingControl() downlink commands (e.g. SET_SAMPLE_INTERVAL)"
+    LocalAPI->>ExtSvc: "gRPC CommandAck"
 
     Note over Client,ExtSvc: Place 2 — External Client Consumption
     Client->>Caddy: "GET /api/telemetry or SSE stream (HTTPS)"

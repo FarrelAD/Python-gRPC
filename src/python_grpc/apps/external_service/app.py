@@ -17,6 +17,7 @@ from grpc_health.v1 import health, health_pb2, health_pb2_grpc
 from python_grpc.apps.external_service.config import ExternalSettings, settings
 from python_grpc.apps.external_service.repository import ExternalPostgresRepository
 from python_grpc.apps.external_service.routers import (
+    buildings_router,
     devices_router,
     health_router,
     telemetry_router,
@@ -52,7 +53,10 @@ def create_app(app_settings: ExternalSettings | None = None) -> FastAPI:
 
         grpc_server = grpc.aio.server(
             interceptors=[
-                ServerAuthInterceptor(cfg.grpc_auth_token),
+                ServerAuthInterceptor(
+                    cfg.grpc_auth_token,
+                    building_tokens=cfg.grpc_building_tokens,
+                ),
                 ServerLoggingAndRecoveryInterceptor(),
             ],
             options=DEFAULT_GRPC_CHANNEL_OPTIONS,
@@ -93,8 +97,11 @@ def create_app(app_settings: ExternalSettings | None = None) -> FastAPI:
             logger.info("Embedded gRPC Server stopped.")
 
     fastapi_app = FastAPI(
-        title="PZEM-004T External Client API (Place 2)",
-        description="Receives telemetry pushed via gRPC from Place 1 and serves Web/Mobile clients.",
+        title="PZEM-004T Central Multi-Building Platform (Place 2)",
+        description=(
+            "Central HQ platform: receives streamed telemetry from multiple buildings via gRPC, "
+            "dispatches downlink control commands, and serves fleet APIs to Web/Mobile clients."
+        ),
         version="2.0.0",
         lifespan=lifespan,
     )
@@ -107,6 +114,7 @@ def create_app(app_settings: ExternalSettings | None = None) -> FastAPI:
     )
     auth_deps = [Depends(make_api_auth_dependency(cfg.api_auth_token))]
     fastapi_app.include_router(health_router)
+    fastapi_app.include_router(buildings_router, dependencies=auth_deps)
     fastapi_app.include_router(devices_router, dependencies=auth_deps)
     fastapi_app.include_router(telemetry_router, dependencies=auth_deps)
 

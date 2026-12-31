@@ -16,6 +16,7 @@ class OnsiteSettings(BaseSettings):
     host: str = "0.0.0.0"
     port: int = Field(default=8000, ge=1, le=65535)
     log_level: str = "INFO"
+    building_id: str = "BLDG-01"
 
     database_url: str | None = None
 
@@ -33,6 +34,7 @@ class OnsiteSettings(BaseSettings):
     external_grpc_ca_cert: str | None = None
     external_grpc_auth_token: str | None = None
     grpc_forward_queue_size: int = Field(default=1000, ge=1, le=100_000)
+    grpc_outbox_batch_size: int = Field(default=100, ge=1, le=5000)
     api_auth_token: str | None = None
     cors_origins: list[str] = ["*"]
 

@@ -19,6 +19,12 @@ class OnsiteTelemetryReadingModel(TelemetryReadingMixin, OnsiteBase):
 
     __table_args__ = (
         Index("ix_telemetry_device_ts", "device_id", "timestamp_unix_ms"),
+        Index(
+            "ix_telemetry_building_device_ts",
+            "building_id",
+            "device_id",
+            "timestamp_unix_ms",
+        ),
         Index("ix_onsite_unsynced_id", "synced_at", "id"),
     )
 

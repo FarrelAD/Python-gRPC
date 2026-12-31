@@ -48,11 +48,13 @@ def create_app(app_settings: OnsiteSettings | None = None) -> FastAPI:
         forwarder: GrpcOutboundForwarder | None = (
             GrpcOutboundForwarder(
                 cfg.external_grpc_target,
+                building_id=cfg.building_id,
                 repository=repo,
                 tls_enabled=cfg.external_grpc_tls,
                 ca_cert_path=cfg.external_grpc_ca_cert,
                 auth_token=cfg.external_grpc_auth_token,
                 queue_size=cfg.grpc_forward_queue_size,
+                outbox_batch_size=cfg.grpc_outbox_batch_size,
             )
             if cfg.external_grpc_target
             else None
@@ -63,7 +65,9 @@ def create_app(app_settings: OnsiteSettings | None = None) -> FastAPI:
         mqtt_consumer: AsyncMQTTConsumer | None = None
         if cfg.mqtt_broker_host:
             mqtt_consumer = AsyncMQTTConsumer(
-                on_reading=lambda r: ingest_reading(repo, forwarder, hub, r),
+                on_reading=lambda r: ingest_reading(
+                    repo, forwarder, hub, r, building_id=cfg.building_id
+                ),
                 broker_host=cfg.mqtt_broker_host,
                 broker_port=cfg.mqtt_broker_port,
                 topic=cfg.mqtt_topic,
@@ -80,6 +84,7 @@ def create_app(app_settings: OnsiteSettings | None = None) -> FastAPI:
         fastapi_app.state.hub = hub
         fastapi_app.state.forwarder = forwarder
         fastapi_app.state.mqtt_consumer = mqtt_consumer
+        fastapi_app.state.building_id = cfg.building_id
         fastapi_app.state.shutting_down = False
 
         try:

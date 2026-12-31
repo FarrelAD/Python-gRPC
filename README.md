@@ -36,15 +36,16 @@ This project models **two separate places/networks**:
 - **Container Orchestration & 2-Site Ansible IaC**:
   - Multi-file Docker Compose (`compose.yaml`, `compose.override.yaml`, `compose.prod.yaml` with `site` / `external` profiles) plus Ansible roles and playbooks in [`infrastructure/ansible/`](infrastructure/ansible/README.md).
 
-### The five gRPC RPCs
+### The six gRPC RPCs
 
 | RPC | Type | Direction | Meaning |
 |---|---|---|---|
 | `ReportReading` | unary-unary | client → server | Place 1 pushes one reading, gets an `Ack` |
-| `ReportReadings` | client-streaming | client ⇉ server | batch upload, server replies with a `BatchSummary` |
-| `Subscribe` | server-streaming | server ⇉ client | server streams live readings for a device |
-| `StreamTelemetry` | bidi-streaming | client ⇄ server | continuous two-way exchange, ack per reading |
-| `GetReadings` | unary-unary | client → server | query persisted readings history from PostgreSQL / repository |
+| `ReportReadings` | client-streaming | client ⇉ server | Outbox batch catch-up upload, server replies with a `BatchSummary` |
+| `Subscribe` | server-streaming | server ⇉ client | Server streams live readings for a device/building |
+| `StreamTelemetry` | bidi-streaming | client ⇄ server | Persistent live telemetry stream, ack per reading |
+| `GetReadings` | unary-unary | client → server | Query persisted readings history from PostgreSQL / repository |
+| `BuildingControl` | bidi-streaming | server ⇄ client | Central platform pushes downlink `BuildingCommand`s; building replies with `CommandAck` |
 
 ### File layout
 
@@ -175,10 +176,13 @@ poetry run python -m python_grpc.apps.mqtt_sensor_node --broker-host localhost -
 ```
 
 ### Option B: Running with Docker Compose
-Spin up the entire microservice topology (Mosquitto MQTT broker, Collector with embedded MQTT, and REST Gateway):
+Spin up the entire microservice topology (Mosquitto MQTT broker, Place 1 On-Site server, and Place 2 Central Multi-Building Platform):
 ```bash
 # Include dev profile to also run the simulated mqtt-sensor-node
 docker compose --profile dev up --build
+
+# Or include multi-building profile to simulate 2 buildings (BLDG-01 & BLDG-02) streaming to Place 2
+docker compose --profile dev --profile multi-building up --build
 ```
 
 ### Option C: Real Hardware Edge Node (ESP32 + PZEM-004T)

@@ -14,6 +14,7 @@ from typing import Any
 import grpc
 from grpc.aio import (
     ClientCallDetails,
+    Metadata,
     ServerInterceptor,
     UnaryStreamClientInterceptor,
     UnaryUnaryClientInterceptor,
@@ -26,7 +27,8 @@ CLIENT_VERSION_HEADER = "x-client-version"
 
 
 class RequestIdClientInterceptor(
-    UnaryUnaryClientInterceptor, UnaryStreamClientInterceptor
+    UnaryUnaryClientInterceptor,
+    UnaryStreamClientInterceptor,
 ):
     """Injects a unique request-id header into outgoing gRPC calls if not already present."""
 
@@ -36,11 +38,10 @@ class RequestIdClientInterceptor(
     def _inject_metadata(
         self, client_call_details: ClientCallDetails
     ) -> ClientCallDetails:
-        metadata = list(client_call_details.metadata or [])
-        has_req_id = any(k == REQUEST_ID_HEADER for k, _ in metadata)
-        if not has_req_id:
-            metadata.append((REQUEST_ID_HEADER, str(uuid.uuid4())))
-        metadata.append((CLIENT_VERSION_HEADER, self.client_version))
+        metadata = Metadata(*tuple(client_call_details.metadata or ()))
+        if REQUEST_ID_HEADER not in metadata:
+            metadata.add(REQUEST_ID_HEADER, str(uuid.uuid4()))
+        metadata.add(CLIENT_VERSION_HEADER, self.client_version)
 
         return ClientCallDetails(
             method=client_call_details.method,
@@ -144,22 +145,24 @@ class ServerLoggingAndRecoveryInterceptor(ServerInterceptor):
 
 
 AUTH_HEADER = "authorization"
+BUILDING_ID_HEADER = "x-building-id"
 
 
 class AuthClientInterceptor(
     UnaryUnaryClientInterceptor,
     UnaryStreamClientInterceptor,
-    grpc.aio.StreamUnaryClientInterceptor,
-    grpc.aio.StreamStreamClientInterceptor,
 ):
-    """Injects `authorization: Bearer <token>` into outgoing gRPC calls."""
+    """Injects `authorization: Bearer <token>` and optional `x-building-id` into outgoing gRPC calls."""
 
-    def __init__(self, token: str) -> None:
+    def __init__(self, token: str, building_id: str | None = None) -> None:
         self._bearer = f"Bearer {token}"
+        self._building_id = building_id
 
     def _inject(self, client_call_details: ClientCallDetails) -> ClientCallDetails:
-        metadata = list(client_call_details.metadata or [])
-        metadata.append((AUTH_HEADER, self._bearer))
+        metadata = Metadata(*tuple(client_call_details.metadata or ()))
+        metadata.add(AUTH_HEADER, self._bearer)
+        if self._building_id:
+            metadata.add(BUILDING_ID_HEADER, self._building_id)
         return ClientCallDetails(
             method=client_call_details.method,
             timeout=client_call_details.timeout,
@@ -184,51 +187,56 @@ class AuthClientInterceptor(
     ) -> AsyncIterator[Any]:
         return await continuation(self._inject(client_call_details), request)
 
-    async def intercept_stream_unary(
-        self,
-        continuation: Callable[[ClientCallDetails, Any], Awaitable[Any]],
-        client_call_details: ClientCallDetails,
-        request_iterator: Any,
-    ) -> Any:
-        return await continuation(self._inject(client_call_details), request_iterator)
-
-    async def intercept_stream_stream(
-        self,
-        continuation: Callable[[ClientCallDetails, Any], Awaitable[AsyncIterator[Any]]],
-        client_call_details: ClientCallDetails,
-        request_iterator: Any,
-    ) -> AsyncIterator[Any]:
-        return await continuation(self._inject(client_call_details), request_iterator)
-
 
 class ServerAuthInterceptor(ServerInterceptor):
-    """Validates Bearer token on incoming gRPC calls (exempting grpc.health.v1)."""
+    """Validates Bearer token on incoming gRPC calls (exempting grpc.health.v1).
 
-    def __init__(self, expected_token: str | None) -> None:
+    Supports both a shared fallback `expected_token` and per-building tokens
+    keyed by `x-building-id` metadata (`building_tokens`).
+    """
+
+    def __init__(
+        self,
+        expected_token: str | None = None,
+        *,
+        building_tokens: dict[str, str] | None = None,
+    ) -> None:
         self._expected_token = expected_token
+        self._building_tokens = building_tokens or {}
 
     async def intercept_service(
         self,
         continuation: Callable[[grpc.HandlerCallDetails], Awaitable[Any]],
         handler_call_details: grpc.HandlerCallDetails,
     ) -> Any:
-        if not self._expected_token:
+        if not self._expected_token and not self._building_tokens:
             return await continuation(handler_call_details)
 
         if handler_call_details.method.startswith("/grpc.health.v1.Health/"):
             return await continuation(handler_call_details)
 
         provided = ""
+        building_id = ""
         if handler_call_details.invocation_metadata:
             for k, v in handler_call_details.invocation_metadata:
-                if k.lower() == AUTH_HEADER:
+                key_lower = k.lower()
+                if key_lower == AUTH_HEADER:
                     provided = str(v)
-                    break
+                elif key_lower == BUILDING_ID_HEADER:
+                    building_id = str(v)
 
-        expected_header = f"Bearer {self._expected_token}"
-        if not hmac.compare_digest(provided, expected_header):
+        expected: str | None = None
+        if building_id and building_id in self._building_tokens:
+            expected = self._building_tokens[building_id]
+        elif self._expected_token:
+            expected = self._expected_token
+
+        expected_header = f"Bearer {expected}" if expected else ""
+        if not expected or not hmac.compare_digest(provided, expected_header):
             logger.warning(
-                "gRPC UNAUTHENTICATED method=%s", handler_call_details.method
+                "gRPC UNAUTHENTICATED method=%s building=%s",
+                handler_call_details.method,
+                building_id or "<none>",
             )
 
             async def _unauthenticated(

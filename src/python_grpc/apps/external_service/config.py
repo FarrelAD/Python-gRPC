@@ -1,11 +1,13 @@
 """Configuration settings for the Place 2 External FastAPI + gRPC Server."""
 
-from pydantic import Field
+import json
+
+from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class ExternalSettings(BaseSettings):
-    """Environment-backed settings for the Place 2 External Service."""
+    """Environment-backed settings for the Place 2 Central Multi-Building Platform."""
 
     model_config = SettingsConfigDict(
         env_file=".env",
@@ -21,8 +23,32 @@ class ExternalSettings(BaseSettings):
 
     database_url: str | None = None
     grpc_auth_token: str | None = None
+    grpc_building_tokens: dict[str, str] = Field(default_factory=dict)
     api_auth_token: str | None = None
     cors_origins: list[str] = ["*"]
+
+    @field_validator("grpc_building_tokens", mode="before")
+    @classmethod
+    def _parse_building_tokens(cls, v: object) -> dict[str, str]:
+        if v is None or v == "":
+            return {}
+        if isinstance(v, dict):
+            return {str(k).strip(): str(val).strip() for k, val in v.items()}
+        if isinstance(v, str):
+            raw = v.strip()
+            if raw.startswith("{"):
+                parsed = json.loads(raw)
+                return {str(k).strip(): str(val).strip() for k, val in parsed.items()}
+            tokens: dict[str, str] = {}
+            for pair in raw.split(","):
+                if "=" in pair:
+                    b_id, tok = pair.split("=", 1)
+                    if b_id.strip():
+                        tokens[b_id.strip()] = tok.strip()
+            return tokens
+        raise ValueError(
+            "grpc_building_tokens must be a dict, JSON string, or key=val list"
+        )
 
 
 settings = ExternalSettings()

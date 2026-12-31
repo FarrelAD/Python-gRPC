@@ -480,3 +480,192 @@ async def test_grpc_and_rest_authentication() -> None:
             finally:
                 await onsite_client.aclose()
                 await ext_client.aclose()
+
+
+@pytest.mark.asyncio
+async def test_multi_building_aggregation_and_per_building_tokens() -> None:
+    """Verify 2 buildings with distinct tokens stream into 1 central platform."""
+    ext_app = create_external_app(
+        ExternalSettings(
+            grpc_bind_host="127.0.0.1",
+            grpc_port=0,
+            grpc_building_tokens={
+                "BLDG-HQ": "token-hq",
+                "BLDG-PLANT": "token-plant",
+            },
+        )
+    )
+    async with ext_app.router.lifespan_context(ext_app):
+        grpc_port: int = ext_app.state.grpc_port
+
+        bldg_hq = create_onsite_app(
+            OnsiteSettings(
+                building_id="BLDG-HQ",
+                external_grpc_target=f"127.0.0.1:{grpc_port}",
+                external_grpc_auth_token="token-hq",
+                mqtt_broker_host=None,
+            )
+        )
+        bldg_plant = create_onsite_app(
+            OnsiteSettings(
+                building_id="BLDG-PLANT",
+                external_grpc_target=f"127.0.0.1:{grpc_port}",
+                external_grpc_auth_token="token-plant",
+                mqtt_broker_host=None,
+            )
+        )
+        bldg_bad = create_onsite_app(
+            OnsiteSettings(
+                building_id="BLDG-HQ",
+                external_grpc_target=f"127.0.0.1:{grpc_port}",
+                external_grpc_auth_token="wrong-token",
+                mqtt_broker_host=None,
+            )
+        )
+
+        async with (
+            bldg_hq.router.lifespan_context(bldg_hq),
+            bldg_plant.router.lifespan_context(bldg_plant),
+            bldg_bad.router.lifespan_context(bldg_bad),
+        ):
+            hq_client = httpx.AsyncClient(
+                transport=httpx.ASGITransport(app=bldg_hq), base_url="http://hq.test"
+            )
+            plant_client = httpx.AsyncClient(
+                transport=httpx.ASGITransport(app=bldg_plant),
+                base_url="http://plant.test",
+            )
+            bad_client = httpx.AsyncClient(
+                transport=httpx.ASGITransport(app=bldg_bad), base_url="http://bad.test"
+            )
+            ext_client = httpx.AsyncClient(
+                transport=httpx.ASGITransport(app=ext_app), base_url="http://ext.test"
+            )
+            try:
+                await hq_client.post(
+                    "/api/telemetry",
+                    json={
+                        "device_id": "PZEM-01",
+                        "voltage": 230.0,
+                        "current": 2.0,
+                        "active_power": 460.0,
+                        "energy": 10.0,
+                        "frequency": 50.0,
+                        "power_factor": 1.0,
+                    },
+                )
+                await plant_client.post(
+                    "/api/telemetry",
+                    json={
+                        "device_id": "PZEM-01",
+                        "voltage": 228.0,
+                        "current": 5.0,
+                        "active_power": 1140.0,
+                        "energy": 50.0,
+                        "frequency": 50.0,
+                        "power_factor": 0.95,
+                    },
+                )
+                # Unauthorized building must not be accepted on Place 2
+                await bad_client.post(
+                    "/api/telemetry",
+                    json={
+                        "device_id": "PZEM-ROGUE",
+                        "voltage": 230.0,
+                        "current": 1.0,
+                        "active_power": 230.0,
+                        "energy": 1.0,
+                        "frequency": 50.0,
+                        "power_factor": 1.0,
+                    },
+                )
+
+                for _ in range(50):
+                    b_res = await ext_client.get("/api/buildings")
+                    if len(b_res.json()) == 2 and all(
+                        b["reading_count"] >= 1 for b in b_res.json()
+                    ):
+                        break
+                    await asyncio.sleep(0.02)
+
+                buildings = {b["building_id"]: b for b in b_res.json()}
+                assert set(buildings.keys()) == {"BLDG-HQ", "BLDG-PLANT"}
+                assert buildings["BLDG-HQ"]["total_active_power_w"] == pytest.approx(
+                    460.0
+                )
+                assert buildings["BLDG-PLANT"]["total_active_power_w"] == pytest.approx(
+                    1140.0
+                )
+                assert buildings["BLDG-HQ"]["is_streaming"] is True
+
+                # Filter telemetry by building_id
+                hq_only = await ext_client.get(
+                    "/api/telemetry", params={"building_id": "BLDG-HQ"}
+                )
+                assert len(hq_only.json()) == 1
+                assert hq_only.json()[0]["building_id"] == "BLDG-HQ"
+            finally:
+                await hq_client.aclose()
+                await plant_client.aclose()
+                await bad_client.aclose()
+                await ext_client.aclose()
+
+
+@pytest.mark.asyncio
+async def test_downlink_building_control_command_and_ack() -> None:
+    """Verify Place 2 can dispatch downlink commands to a connected building over gRPC."""
+    ext_app = create_external_app(
+        ExternalSettings(grpc_bind_host="127.0.0.1", grpc_port=0)
+    )
+    async with ext_app.router.lifespan_context(ext_app):
+        grpc_port: int = ext_app.state.grpc_port
+        onsite_app = create_onsite_app(
+            OnsiteSettings(
+                building_id="BLDG-CTRL",
+                external_grpc_target=f"127.0.0.1:{grpc_port}",
+                mqtt_broker_host=None,
+            )
+        )
+        async with onsite_app.router.lifespan_context(onsite_app):
+            ext_client = httpx.AsyncClient(
+                transport=httpx.ASGITransport(app=ext_app), base_url="http://ext.test"
+            )
+            try:
+                # Wait for BuildingControl stream registration
+                for _ in range(50):
+                    if ext_app.state.servicer.is_building_streaming("BLDG-CTRL"):
+                        break
+                    await asyncio.sleep(0.02)
+
+                dispatch_res = await ext_client.post(
+                    "/api/buildings/BLDG-CTRL/commands",
+                    json={
+                        "command_type": "SET_SAMPLE_INTERVAL",
+                        "payload": {"interval_s": 2.5},
+                    },
+                )
+                assert dispatch_res.status_code == 200
+                cmd_id = dispatch_res.json()["command_id"]
+
+                for _ in range(50):
+                    status_res = await ext_client.get(
+                        f"/api/buildings/BLDG-CTRL/commands/{cmd_id}"
+                    )
+                    if status_res.json()["status"] == "acked":
+                        break
+                    await asyncio.sleep(0.02)
+
+                assert status_res.json()["status"] == "acked"
+                assert onsite_app.state.forwarder.sample_interval_s == pytest.approx(
+                    2.5
+                )
+
+                # Offline building returns building_offline
+                offline_res = await ext_client.post(
+                    "/api/buildings/BLDG-OFFLINE/commands",
+                    json={"command_type": "PING", "payload": {}},
+                )
+                assert offline_res.status_code == 200
+                assert offline_res.json()["status"] == "building_offline"
+            finally:
+                await ext_client.aclose()

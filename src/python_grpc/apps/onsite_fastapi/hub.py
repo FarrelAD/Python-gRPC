@@ -6,6 +6,7 @@ import time
 
 from python_grpc.apps.onsite_fastapi.grpc_forwarder import GrpcOutboundForwarder
 from python_grpc.core.common.pubsub import TelemetryPubSubHub
+from python_grpc.core.common.schemas import DEFAULT_BUILDING_ID
 from python_grpc.core.storage import TelemetryRepository
 from python_grpc.proto import pzem_004t_pb2
 
@@ -15,8 +16,17 @@ async def ingest_reading(
     forwarder: GrpcOutboundForwarder | None,
     hub: TelemetryPubSubHub,
     report: pzem_004t_pb2.ReadingReport,
+    *,
+    building_id: str | None = None,
 ) -> pzem_004t_pb2.Ack:
     """Persist reading locally, broadcast to LAN SSE clients, and enqueue outbound gRPC push."""
+    if building_id and (
+        not report.building_id or report.building_id == DEFAULT_BUILDING_ID
+    ):
+        report.building_id = building_id
+    elif not report.building_id:
+        report.building_id = DEFAULT_BUILDING_ID
+
     stored_id = await repo.save_reading(report)
     hub.publish(report)
     if forwarder is not None:

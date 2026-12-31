@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import AsyncIterable
 from typing import Annotated
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Query, Request
 from fastapi.sse import EventSourceResponse
 
 from python_grpc.apps.onsite_fastapi.dependencies import (
@@ -70,13 +70,17 @@ async def stream_live_telemetry(
 
 @router.post("")
 async def report_reading(
+    request: Request,
     payload: ReadingPayload,
     repo: RepoDep,
     hub: HubDep,
     forwarder: ForwarderDep,
 ) -> AckResponse:
     """Ingest a telemetry reading locally and enqueue it for outbound gRPC forwarding."""
-    ack = await ingest_reading(repo, forwarder, hub, payload.to_proto())
+    building_id: str | None = getattr(request.app.state, "building_id", None)
+    ack = await ingest_reading(
+        repo, forwarder, hub, payload.to_proto(), building_id=building_id
+    )
     return AckResponse(
         success=ack.success,
         message=ack.message,
