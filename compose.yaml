@@ -96,7 +96,7 @@ services:
       args:
         PYTHON_VERSION: ${PYTHON_VERSION:-3.14}
         SERVICE_EXTRAS: onsite
-    command: migrate
+    command: migrate-onsite
     depends_on:
       onsite-postgres:
         condition: service_healthy
@@ -194,7 +194,7 @@ services:
       args:
         PYTHON_VERSION: ${PYTHON_VERSION:-3.14}
         SERVICE_EXTRAS: external
-    command: migrate
+    command: migrate-external
     depends_on:
       external-postgres:
         condition: service_healthy

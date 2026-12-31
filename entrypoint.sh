@@ -15,7 +15,8 @@ show_help() {
     echo "  onsite           Run Place 1 On-Site FastAPI (MQTT + PostgreSQL + gRPC Push)"
     echo "  external         Run Place 2 External FastAPI + gRPC Server"
     echo "  sensor-node      Run simulated MQTT sensor node (ESP32 PZEM-004T)"
-    echo "  migrate          Run Alembic database migrations (upgrade head)"
+    echo "  migrate-onsite   Run Place 1 Alembic migrations (alembic.onsite.ini)"
+    echo "  migrate-external Run Place 2 Alembic migrations (alembic.external.ini)"
     echo "  help             Show this help message"
 }
 
@@ -32,9 +33,13 @@ case "$1" in
         shift
         exec python -m python_grpc.apps.mqtt_sensor_node "$@"
         ;;
-    migrate)
+    migrate-onsite)
         shift
-        exec python -m alembic upgrade head "$@"
+        exec python -m alembic -c alembic.onsite.ini upgrade head "$@"
+        ;;
+    migrate-external)
+        shift
+        exec python -m alembic -c alembic.external.ini upgrade head "$@"
         ;;
     help|--help|-h)
         show_help

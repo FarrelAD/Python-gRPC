@@ -23,9 +23,16 @@ pytestmark = pytest.mark.integration
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 
 
-def _run_migrations(connection_url: str) -> str | None:
-    cfg = Config(str(_REPO_ROOT / "alembic.ini"))
-    cfg.set_main_option("script_location", str(_REPO_ROOT / "migrations"))
+def _run_migrations(
+    connection_url: str, config_name: str = "alembic.onsite.ini"
+) -> str | None:
+    cfg = Config(str(_REPO_ROOT / config_name))
+    script_loc = (
+        "migrations/onsite"
+        if config_name == "alembic.onsite.ini"
+        else "migrations/external"
+    )
+    cfg.set_main_option("script_location", str(_REPO_ROOT / script_loc))
     cfg.set_main_option("sqlalchemy.url", normalize_postgres_url(connection_url))
     command.upgrade(cfg, "head")
     return ScriptDirectory.from_config(cfg).get_current_head()
