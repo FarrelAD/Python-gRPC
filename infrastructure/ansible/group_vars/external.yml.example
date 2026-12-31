@@ -1,0 +1,13 @@
+# Place 2 (External Cloud VPS) variables. Copy to `external.yml` (gitignored).
+domain: api.example.com
+grpc_domain: grpc.example.com
+
+external_postgres_user: telemetry
+external_postgres_password: change-me-strong-external-password
+external_postgres_db: telemetry
+
+# UFW firewall ports for Place 2 (SSH, HTTPS + gRPC-over-TLS via Caddy)
+open_ports:
+  - "22/tcp"
+  - "80/tcp"
+  - "443/tcp"

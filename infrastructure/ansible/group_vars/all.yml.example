@@ -1,25 +1,7 @@
-# Copy this file to `all.yml` (gitignored) and customize for your VPS.
+# Shared defaults across Place 1 (onsite) and Place 2 (external).
+# Copy to `all.yml` (gitignored) and customize.
 deploy_path: /opt/python-grpc
 image_name: ghcr.io/farrelad/python-grpc
 image_tag: latest
 python_version: "3.14"
-
-# Public domain for Caddy automatic HTTPS (leave "localhost" for IP-only / local)
-domain: api.example.com
-
-# PostgreSQL 18 credentials (override with Ansible Vault or private all.yml)
-postgres_user: telemetry
-postgres_password: change-me-strong-password
-postgres_db: telemetry
-
-# Logging
 log_level: INFO
-
-# UFW firewall ports to allow on the VPS
-open_ports:
-  - "22/tcp"
-  - "80/tcp"
-  - "443/tcp"
-  # Uncomment if edge devices connect directly to Mosquitto or gRPC over VPN/WAN:
-  # - "1883/tcp"
-  # - "50051/tcp"

@@ -1,0 +1,17 @@
+# Place 1 (Building LAN Server) variables. Copy to `onsite.yml` (gitignored).
+onsite_domain: energy.local
+
+postgres_user: telemetry
+postgres_password: change-me-strong-onsite-password
+postgres_db: telemetry
+
+# Outbound gRPC target on Place 2 (via Caddy TLS)
+external_grpc_target: grpc.example.com:443
+external_grpc_tls: true
+
+# UFW firewall ports for Place 1 (SSH, HTTP/HTTPS LAN UI, MQTT for ESP32)
+open_ports:
+  - "22/tcp"
+  - "80/tcp"
+  - "443/tcp"
+  - "1883/tcp"
