@@ -1,6 +1,12 @@
-# Python gRPC — PZEM-004t Experimental Microservices & Learning Lab
+# Multi-Building Energy Monitoring — Python gRPC & ESP32 Lab
 
-A hands-on experimental project exploring **gRPC in Python** (`grpc.aio`) combined with an **ESP32 + Peacefair PZEM-004T** electrical monitoring system.
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![Python 3.14](https://img.shields.io/badge/Python-3.14-3776AB.svg?logo=python&logoColor=white)](https://www.python.org/)
+[![CI Pipeline](https://github.com/OyiVolt/multi-building-energy-grpc/actions/workflows/ci.yml/badge.svg)](https://github.com/OyiVolt/multi-building-energy-grpc/actions/workflows/ci.yml)
+[![Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff/ruff)
+[![Pyrefly](https://img.shields.io/badge/Type%20Check-Pyrefly%20Strict-6f42c1.svg)](https://pyrefly.org/)
+
+An open-source **multi-building electrical energy monitoring** research & learning lab by **[OyiVolt](https://github.com/OyiVolt)** (IT & Electrical Engineering collaboration), exploring **gRPC in Python** (`grpc.aio`) with distributed **ESP32 + Peacefair PZEM-004T** edge nodes.
 
 ### Experiment Context (2-Site Topology)
 
@@ -308,3 +314,38 @@ To deploy to a remote server, configure these in **Settings -> Secrets and varia
 - `SERVER_SSH_KEY`: Private SSH key authorized on the server
 - `SERVER_DEPLOY_PATH`: Target directory on the server containing `compose.yaml` and `compose.prod.yaml` (default: `/opt/python-grpc`)
 - `SERVER_PORT`: (Optional) SSH port, defaults to 22
+
+---
+
+## Community & Contributing
+
+Contributions, learning questions, and improvements are warmly welcomed!
+
+- **Contributing Guide**: See [CONTRIBUTING.md](CONTRIBUTING.md) for local setup, Protobuf stub generation, and CI checks (`ruff`, `pyrefly`, `pytest`).
+- **Code of Conduct**: Please read our [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) to help keep this space welcoming for learners.
+- **Security Policy**: Found a vulnerability? See [SECURITY.md](SECURITY.md) for responsible private reporting instructions.
+- **Questions & Ideas**: Start a conversation in [GitHub Discussions](https://github.com/OyiVolt/multi-building-energy-grpc/discussions) or open an issue using our [Issue Templates](https://github.com/OyiVolt/multi-building-energy-grpc/issues/new/choose).
+
+---
+
+## License & Attribution
+
+This project is open-source and free for anyone to **learn from, study, modify, and build upon** under the **[MIT License](LICENSE)** (`Copyright (c) 2026-2027 OyiVolt`).
+
+### How to Mention or Cite Us
+
+If you use this project in your own implementation, coursework, blog post, video, or research, please keep the copyright notice and credit **OyiVolt**:
+
+- **Quick Mention (Markdown / README / Blog)**:
+  ```markdown
+  Built with / inspired by [Multi-Building Energy Monitoring (Python gRPC & ESP32 Lab)](https://github.com/OyiVolt/multi-building-energy-grpc) by [OyiVolt](https://github.com/OyiVolt) (MIT License).
+  ```
+- **Academic / Formal Citation**: GitHub automatically generates APA and BibTeX citations via the **"Cite this repository"** button in the sidebar (powered by [`CITATION.cff`](CITATION.cff)):
+  ```bibtex
+  @software{oyivolt_multi_building_energy_grpc,
+    author  = {OyiVolt and Dinata, Farrel Augusta},
+    title   = {Multi-Building Energy Monitoring — Python gRPC & ESP32 Lab},
+    url     = {https://github.com/OyiVolt/multi-building-energy-grpc},
+    license = {MIT}
+  }
+  ```

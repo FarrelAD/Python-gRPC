@@ -69,7 +69,7 @@ USER appuser
 
 EXPOSE 50051 8000 8080
 
-LABEL org.opencontainers.image.source="https://github.com/farrel-apeiron/Python-gRPC"
+LABEL org.opencontainers.image.source="https://github.com/OyiVolt/multi-building-energy-grpc"
 
 ENTRYPOINT ["/app/entrypoint.sh"]
 CMD ["help"]

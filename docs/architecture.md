@@ -2,7 +2,7 @@
 
 ## Executive Summary
 
-`Python-gRPC` is an experimental **multi-building IoT electrical telemetry pipeline** built around **PZEM-004T** AC power meter readings, **MQTT**, **FastAPI**, **PostgreSQL 18**, and **gRPC (HTTP/2)**.
+**Multi-Building Energy Monitoring (`multi-building-energy-grpc`)** is an [OyiVolt](https://github.com/OyiVolt) IT & Electrical Engineering research case study implementing a **multi-building IoT electrical telemetry pipeline** built around **PZEM-004T** AC power meter readings, **MQTT**, **FastAPI**, **PostgreSQL 18**, and **gRPC (HTTP/2)**.
 
 The experiment models **two physically and network-separated places** (multiple **Place 1** buildings reporting to one **Place 2** central platform):
 

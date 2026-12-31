@@ -1,0 +1,59 @@
+name: Bug Report
+description: Report a bug or unexpected behavior in Python-gRPC
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting an issue! Please fill in the details below so we can reproduce and fix it.
+  - type: dropdown
+    id: component
+    attributes:
+      label: Affected Component
+      description: Which part of the 2-site stack is affected?
+      options:
+        - "Place 1: onsite_fastapi"
+        - "Place 2: external_service"
+        - "Sensor Node (mqtt_sensor_node)"
+        - "ESP32 Firmware (firmware/esp32-pzem004t)"
+        - "Docker Compose / Infrastructure (Caddy, Mosquitto, Ansible)"
+        - "Documentation / Diagrams"
+        - "Other"
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: Describe the bug
+      description: A clear and concise description of what went wrong.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      description: Commands, requests, or configuration used to trigger the bug.
+      placeholder: |
+        1. Run `docker compose --profile dev up --build`
+        2. Send request to `...`
+        3. Observe error `...`
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+      description: What did you expect to happen?
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant logs or error output
+      description: Please redact any secrets (GRPC_AUTH_TOKEN, API_AUTH_TOKEN, etc.) before pasting.
+      render: shell
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: OS, Python version, Docker/Compose version, or Poetry version.
+      placeholder: "e.g., Ubuntu 24.04 / Windows 11, Python 3.14, Docker 27.x"
