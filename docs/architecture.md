@@ -24,6 +24,23 @@ The experiment models **two physically and network-separated places** (multiple 
 
 ---
 
+## Physical Architecture & Deployment Boundaries
+
+While the diagram above shows the **logical Docker Compose service topology** (containers, internal DNS aliases, and protocol flows), the diagram below—modeled after **Cisco Packet Tracer's Physical Workspace**—shows **where hardware physically lives** across rooms, racks, physical cabling/RF media, and site boundaries:
+
+![Python-gRPC — Physical Architecture & Deployment Boundaries](assets/physical-architecture.svg)
+
+| Physical Space / Boundary | Physical Hardware & Mounting | Physical Media & Security Perimeter |
+|---|---|---|
+| **Room 1: Electrical Room (MDP)** | `230V AC Breaker Panel` + `100A Split-Core CT` → `PZEM-004T v3.0` (DIN-rail) → `ESP32-D0WD-V3` (low-voltage junction box) | `230V AC` + CT leads → `4-Pin UART (3.3V)` via `5V→3.3V` level shifter; optocoupler **HV / LV isolation** |
+| **Room 2: Corridor / Office Floor** | Ceiling `Wi-Fi AP` + `Facility Operator` laptop/tablet | `2.4 GHz Wi-Fi RF` (802.11n/ac) inside the building |
+| **Room 3: Server Closet (MDF Rack)** | `On-Site Edge Server` (Mini-PC / RPi5 + SSD + UPS) + `Building Switch & NAT Router` + `4G LTE Modem / Gateway` | `Cat6 Ethernet` between AP, Switch/Router, Edge Server, and 4G Modem; **NAT / Firewall (zero inbound ports)** |
+| **4G LTE Carrier / WAN** | Cellular telecom network linking `BLDG-01`, `BLDG-02`, ... to the remote facility | `4G LTE WAN` cellular uplink across untrusted carrier infrastructure |
+| **Remote Data Center (`Rack-01`)** | `Data Center Edge Firewall` + `Cloud VPS / Bare-Metal Server` (NVMe / RAID) | `Cat6 / SFP+` top-of-rack cabling; UFW allows only `:80 / :443` |
+| **Remote User Sites** | HQ Laptop / Mobile devices | `4G/5G Cellular` or public broadband → ISP WAN → Data Center |
+
+---
+
 ## Target 2-Site Architecture & Network Isolation
 
 ```mermaid
@@ -108,16 +125,16 @@ sequenceDiagram
 
 ## Editing the Architecture Diagram
 
-The architecture diagram is maintained as an editable Draw.io source file alongside its rendered SVG:
+The architecture diagrams are maintained as editable Draw.io source files alongside their rendered SVGs:
 
-- **Editable Source**: [`docs/diagrams/architecture.drawio`](diagrams/architecture.drawio)
-- **Rendered Output**: [`docs/assets/architecture.svg`](assets/architecture.svg)
+- **Logical / Software Architecture**: [`docs/diagrams/architecture.drawio`](diagrams/architecture.drawio) → [`docs/assets/architecture.svg`](assets/architecture.svg)
+- **Physical / Deployment Architecture**: [`docs/diagrams/physical-architecture.drawio`](diagrams/physical-architecture.drawio) → [`docs/assets/physical-architecture.svg`](assets/physical-architecture.svg)
 - **Service Logos**: [`docs/assets/logos/`](assets/logos/)
 
 ### How to Update
 
-1. Open `docs/diagrams/architecture.drawio` using either:
+1. Open `docs/diagrams/architecture.drawio` or `docs/diagrams/physical-architecture.drawio` using either:
    - **VS Code**: Install the *Draw.io Integration* extension (`hediet.vscode-drawio`) and open the file directly in your editor.
-   - **Web / Desktop**: Open [app.diagrams.net](https://app.diagrams.net/) or Draw.io Desktop and load `docs/diagrams/architecture.drawio`.
-2. Make your edits (add services, move boxes, update labels or arrows).
-3. Export the updated diagram as an **SVG** with embedded images to `docs/assets/architecture.svg` (in Draw.io: `File -> Export as -> SVG...`, ensuring **Include a copy of my diagram** is unchecked or **Embed Images** is enabled so logos render on GitHub).
+   - **Web / Desktop**: Open [app.diagrams.net](https://app.diagrams.net/) or Draw.io Desktop and load the `.drawio` file.
+2. Make your edits (add services, move boxes, update labels or arrows) and validate with `python .agents/skills/drawio-architecture-style/scripts/validate_drawio.py <file.drawio>`.
+3. Export the updated diagram as a light-theme **SVG** with embedded images to `docs/assets/` (e.g. `draw.io.exe --export --format svg --theme light --border 32 --embed-svg-images --output docs/assets/physical-architecture.svg docs/diagrams/physical-architecture.drawio`).

@@ -15,9 +15,13 @@ This project models **two separate places/networks**:
 
 ## Architecture
 
+### Logical / Docker Compose Topology
 ![Python-gRPC — PZEM-004t Microservices Architecture](docs/assets/architecture.svg)
 
-> For the full 2-site architecture breakdown, network isolation (`building-local-network` vs. `external-network`), sequence flows, and instructions on editing [`docs/diagrams/architecture.drawio`](docs/diagrams/architecture.drawio), see **[docs/architecture.md](docs/architecture.md)**.
+### Physical Deployment & Network Boundaries
+![Python-gRPC — Physical Architecture & Deployment Boundaries](docs/assets/physical-architecture.svg)
+
+> For the full 2-site architecture breakdown, network isolation (`building-local-network` vs. `external-network`), physical boundaries, sequence flows, and instructions on editing [`docs/diagrams/architecture.drawio`](docs/diagrams/architecture.drawio) and [`docs/diagrams/physical-architecture.drawio`](docs/diagrams/physical-architecture.drawio), see **[docs/architecture.md](docs/architecture.md)**.
 
 ### Key Features & Patterns Explored
 
