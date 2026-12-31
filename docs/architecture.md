@@ -20,7 +20,7 @@ The experiment models **two physically and network-separated places** (multiple 
 > - **Outbox & Retries**: `onsite-fastapi` uses `tenacity` jittered exponential backoff + a PostgreSQL `synced_at` outbox so unsent readings survive container restarts.
 > - **Separate Migrations**: Place 1 (`alembic.onsite.ini` → `migrations/onsite/`) and Place 2 (`alembic.external.ini` → `migrations/external/`) evolve independently.
 
-![OyiVolt MBEM — PZEM-004t Microservices Architecture](assets/architecture.svg)
+![OyiVolt MBEM — PZEM-004t Microservices Architecture](assets/logical-architecture.svg)
 
 ---
 
@@ -127,13 +127,13 @@ sequenceDiagram
 
 The architecture diagrams are maintained as editable Draw.io source files alongside their rendered SVGs:
 
-- **Logical / Software Architecture**: [`docs/diagrams/architecture.drawio`](diagrams/architecture.drawio) → [`docs/assets/architecture.svg`](assets/architecture.svg)
+- **Logical / Software Architecture**: [`docs/diagrams/logical-architecture.drawio`](diagrams/logical-architecture.drawio) → [`docs/assets/logical-architecture.svg`](assets/logical-architecture.svg)
 - **Physical / Deployment Architecture**: [`docs/diagrams/physical-architecture.drawio`](diagrams/physical-architecture.drawio) → [`docs/assets/physical-architecture.svg`](assets/physical-architecture.svg)
 - **Service Logos**: [`docs/assets/logos/`](assets/logos/)
 
 ### How to Update
 
-1. Open `docs/diagrams/architecture.drawio` or `docs/diagrams/physical-architecture.drawio` using either:
+1. Open `docs/diagrams/logical-architecture.drawio` or `docs/diagrams/physical-architecture.drawio` using either:
    - **VS Code**: Install the *Draw.io Integration* extension (`hediet.vscode-drawio`) and open the file directly in your editor.
    - **Web / Desktop**: Open [app.diagrams.net](https://app.diagrams.net/) or Draw.io Desktop and load the `.drawio` file.
 2. Make your edits (add services, move boxes, update labels or arrows) and validate with `python .agents/skills/drawio-architecture-style/scripts/validate_drawio.py <file.drawio>`.

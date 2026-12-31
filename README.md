@@ -22,12 +22,12 @@ This project models **two separate places/networks**:
 ## Architecture
 
 ### Logical / Docker Compose Topology
-![OyiVolt MBEM — PZEM-004t Microservices Architecture](docs/assets/architecture.svg)
+![OyiVolt MBEM — PZEM-004t Microservices Architecture](docs/assets/logical-architecture.svg)
 
 ### Physical Deployment & Network Boundaries
 ![OyiVolt MBEM — Physical Architecture & Deployment Boundaries](docs/assets/physical-architecture.svg)
 
-> For the full 2-site architecture breakdown, network isolation (`building-local-network` vs. `external-network`), physical boundaries, sequence flows, and instructions on editing [`docs/diagrams/architecture.drawio`](docs/diagrams/architecture.drawio) and [`docs/diagrams/physical-architecture.drawio`](docs/diagrams/physical-architecture.drawio), see **[docs/architecture.md](docs/architecture.md)**.
+> For the full 2-site architecture breakdown, network isolation (`building-local-network` vs. `external-network`), physical boundaries, sequence flows, and instructions on editing [`docs/diagrams/logical-architecture.drawio`](docs/diagrams/logical-architecture.drawio) and [`docs/diagrams/physical-architecture.drawio`](docs/diagrams/physical-architecture.drawio), see **[docs/architecture.md](docs/architecture.md)**.
 
 ### Key Features & Patterns Explored
 
@@ -109,10 +109,10 @@ migrations/                    # Separate Alembic database migrations
 docs/                          # Architecture & technical documentation
   architecture.md              # Detailed architecture, sequence flows & editing guide
   assets/
-    architecture.svg           # Self-contained rendered architecture diagram
-    logos/                     # Service logos used in documentation diagrams
+    logical-architecture.svg      # Self-contained rendered logical architecture diagram
+    logos/                        # Service logos used in documentation diagrams
   diagrams/
-    architecture.drawio        # Editable Draw.io source diagram
+    logical-architecture.drawio   # Editable Draw.io logical architecture diagram
 scripts/
   gen_proto.py                 # regenerate protobuf stubs from .proto
 tests/

@@ -4,12 +4,12 @@ description: >-
   Enforces consistent layout, padding, rounded shapes, color palette, typography,
   connector routing, logo proportions, and light-theme SVG export for Draw.io
   architecture diagrams in this repository. Use when creating, editing, or reviewing
-  any .drawio diagram or regenerating docs/assets/architecture.svg.
+  any .drawio diagram or regenerating docs/assets/logical-architecture.svg.
 ---
 
 # Draw.io Architecture Diagram Style Guide
 
-Follow these design tokens and workflow rules whenever creating or modifying `.drawio` diagrams (such as `docs/diagrams/architecture.drawio`) or exporting SVGs.
+Follow these design tokens and workflow rules whenever creating or modifying `.drawio` diagrams (such as `docs/diagrams/logical-architecture.drawio`) or exporting SVGs.
 
 ## 1. Canvas, Framing & Spacing
 
@@ -113,11 +113,11 @@ Follow these design tokens and workflow rules whenever creating or modifying `.d
 
 1. **Validate the `.drawio` XML** using [validate_drawio.py](./scripts/validate_drawio.py):
    ```powershell
-   python .agents/skills/drawio-architecture-style/scripts/validate_drawio.py docs/diagrams/architecture.drawio
+   python .agents/skills/drawio-architecture-style/scripts/validate_drawio.py docs/diagrams/logical-architecture.drawio
    ```
 2. **Export Light-Theme SVG with Outer White Padding** via Draw.io Desktop:
    ```powershell
-   Start-Process -FilePath "C:\Program Files\draw.io\draw.io.exe" -ArgumentList "--export","--format","svg","--theme","light","--border","32","--embed-svg-images","--output","docs/assets/architecture.svg","docs/diagrams/architecture.drawio" -Wait -NoNewWindow
+   Start-Process -FilePath "C:\Program Files\draw.io\draw.io.exe" -ArgumentList "--export","--format","svg","--theme","light","--border","32","--embed-svg-images","--output","docs/assets/logical-architecture.svg","docs/diagrams/logical-architecture.drawio" -Wait -NoNewWindow
    ```
    - `--theme light` prevents dark-mode `light-dark(...)` adaptation.
    - `--border 32` ensures a `32 px` white margin around the outermost border.
