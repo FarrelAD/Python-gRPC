@@ -28,14 +28,14 @@ Follow these design tokens and workflow rules whenever creating or modifying `.d
 | **Banner** | `#3B82F6` | `none` | `#FFFFFF` |
 | **Outer Stack** | `#F8FAFC` | `#2563EB` (`strokeWidth=2;dashed=1;dashPattern=8 6`) | — |
 | **Stack Title Pill** | `#EFF6FF` | `#BFDBFE` | `#1D4ED8` |
-| **Place 1 (Edge/Local) Tier** | `#F0FDFA` | `#0D9488` (`strokeWidth=2;dashed=1`) | `#0F766E` |
-| **Place 1 Cards** | `#FFFFFF` | `#99F6E4` (`strokeWidth=1.5;shadow=1`) | `#0F172A` / default |
+| **Place 1 (Edge/Local) Tier** | `#FFFBEB` | `#D97706` (`strokeWidth=2;dashed=1`) | `#B45309` |
+| **Place 1 Cards** | `#FFFFFF` | `#FCD34D` (`strokeWidth=1.5;shadow=1`) | `#0F172A` / default |
 | **Place 2 (External) Tier** | `#EEF2FF` | `#4F46E5` (`strokeWidth=2;dashed=1`) | `#3730A3` |
 | **Place 2 Cards & DBs** | `#FFFFFF` | `#C7D2FE` (`strokeWidth=1.5;shadow=1`) | `#0F172A` / default |
 | **Ingress Tiers (Caddy & Clients)** | `#ECFDF5` | `#059669` (`strokeWidth=2;dashed=1`) | `#047857` |
 | **Ingress & Client Cards** | `#FFFFFF` | `#A7F3D0` (`strokeWidth=1.5;shadow=1`) | `#0F172A` / default |
 | **Internal Sub-boxes** | `#F8FAFC` | `#CBD5E1` | Title default, Sub `#64748B` |
-| **Badges (Teal / Blue / Emerald)** | `#CCFBF1` / `#DBEAFE` / `#D1FAE5` | `#5EEAD4` / `#93C5FD` / `#6EE7B7` | `#0F766E` / `#1E40AF` / `#065F46` |
+| **Badges (Amber / Teal / Blue / Emerald)** | `#FEF3C7` / `#CCFBF1` / `#DBEAFE` / `#D1FAE5` | `#FCD34D` / `#5EEAD4` / `#93C5FD` / `#6EE7B7` | `#B45309` / `#0F766E` / `#1E40AF` / `#065F46` |
 
 ## 3. Rounded Boxes & Card Padding
 
@@ -74,7 +74,7 @@ Follow these design tokens and workflow rules whenever creating or modifying `.d
 - Always include:
   - Explicit port anchors: `exitX=...;exitY=...;exitDx=0;exitDy=0;entryX=...;entryY=...;entryDx=0;entryDy=0;`
   - Label styling: `fontSize=11;fontStyle=1;labelBackgroundColor=#FFFFFF;labelBorderColor=none;`
-  - Tier-matched `strokeColor` and `fontColor` (Teal `#0F766E`, Indigo `#4338CA`/`#1E1B4B`, Emerald `#047857`/`#065F46`).
+  - Tier-matched `strokeColor` and `fontColor` (Amber `#B45309`, Indigo `#4338CA`/`#1E1B4B`, Emerald `#047857`/`#065F46`).
 - Use explicit `<Array as="points">` waypoints when routing across tiers so bends stay in open gaps and never overlap perpendicular edge labels.
 
 ## 7. Validation & SVG Export Workflow
