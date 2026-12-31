@@ -6,82 +6,29 @@ import argparse
 import asyncio
 import logging
 import os
-import time
-from collections import defaultdict
-from collections.abc import AsyncGenerator, AsyncIterable
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
-from typing import Annotated
 
 import uvicorn
-from fastapi import FastAPI, HTTPException, Query, Request
-from fastapi.sse import EventSourceResponse
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 
 from python_grpc.apps.onsite_fastapi.config import OnsiteSettings, settings
 from python_grpc.apps.onsite_fastapi.grpc_forwarder import GrpcOutboundForwarder
+from python_grpc.apps.onsite_fastapi.hub import LocalPubSubHub, ingest_reading
+from python_grpc.apps.onsite_fastapi.routers import (
+    devices_router,
+    health_router,
+    telemetry_router,
+)
 from python_grpc.core.common.mqtt import AsyncMQTTConsumer
-from python_grpc.core.common.schemas import AckResponse, ReadingPayload
 from python_grpc.core.storage import (
     InMemoryTelemetryRepository,
     PostgresTelemetryRepository,
     TelemetryRepository,
 )
-from python_grpc.proto import pzem_004t_pb2
 
 logger = logging.getLogger("onsite_fastapi")
-
-
-class _LocalPubSubHub:
-    """Lightweight in-memory Pub/Sub hub for Place 1 local LAN SSE monitoring."""
-
-    def __init__(self) -> None:
-        self._subscribers: dict[
-            str, set[asyncio.Queue[pzem_004t_pb2.ReadingReport]]
-        ] = defaultdict(set)
-
-    def broadcast(self, report: pzem_004t_pb2.ReadingReport) -> None:
-        targets = self._subscribers.get(
-            report.device_id, set()
-        ) | self._subscribers.get("*", set())
-        for q in targets:
-            try:
-                q.put_nowait(report)
-            except asyncio.QueueFull:
-                logger.warning(
-                    "Local SSE subscriber queue full for %s", report.device_id
-                )
-
-    async def subscribe(
-        self, device_id: str = "*"
-    ) -> AsyncGenerator[pzem_004t_pb2.ReadingReport]:
-        target = device_id or "*"
-        q: asyncio.Queue[pzem_004t_pb2.ReadingReport] = asyncio.Queue(maxsize=100)
-        self._subscribers[target].add(q)
-        try:
-            while True:
-                yield await q.get()
-        except asyncio.CancelledError:
-            return
-        finally:
-            self._subscribers[target].discard(q)
-            if not self._subscribers[target]:
-                self._subscribers.pop(target, None)
-
-
-async def _ingest_reading(
-    repo: TelemetryRepository,
-    forwarder: GrpcOutboundForwarder | None,
-    hub: _LocalPubSubHub,
-    report: pzem_004t_pb2.ReadingReport,
-) -> pzem_004t_pb2.Ack:
-    stored_id = await repo.save_reading(report)
-    hub.broadcast(report)
-    if forwarder is not None:
-        forwarder.enqueue(report)
-    return pzem_004t_pb2.Ack(
-        success=True,
-        message=f"stored reading #{stored_id} from {report.device_id}",
-        received_at_unix_ms=int(time.time() * 1000),
-    )
 
 
 def create_app(app_settings: OnsiteSettings | None = None) -> FastAPI:
@@ -95,7 +42,7 @@ def create_app(app_settings: OnsiteSettings | None = None) -> FastAPI:
             if cfg.database_url
             else InMemoryTelemetryRepository()
         )
-        hub = _LocalPubSubHub()
+        hub = LocalPubSubHub()
         forwarder: GrpcOutboundForwarder | None = (
             GrpcOutboundForwarder(
                 cfg.external_grpc_target,
@@ -112,7 +59,7 @@ def create_app(app_settings: OnsiteSettings | None = None) -> FastAPI:
         mqtt_consumer: AsyncMQTTConsumer | None = None
         if cfg.mqtt_broker_host:
             mqtt_consumer = AsyncMQTTConsumer(
-                on_reading=lambda r: _ingest_reading(repo, forwarder, hub, r),
+                on_reading=lambda r: ingest_reading(repo, forwarder, hub, r),
                 broker_host=cfg.mqtt_broker_host,
                 broker_port=cfg.mqtt_broker_port,
                 topic=cfg.mqtt_topic,
@@ -145,62 +92,16 @@ def create_app(app_settings: OnsiteSettings | None = None) -> FastAPI:
         version="2.0.0",
         lifespan=lifespan,
     )
-
-    @fastapi_app.get("/health/live", tags=["Health"])
-    async def liveness() -> dict[str, str]:
-        return {"status": "ok"}
-
-    @fastapi_app.get("/health/ready", tags=["Health"])
-    async def readiness(request: Request) -> dict[str, object]:
-        repo: TelemetryRepository = request.app.state.repo
-        db_ok = await repo.ping()
-        if not db_ok:
-            raise HTTPException(status_code=503, detail="Database unreachable")
-        forwarder: GrpcOutboundForwarder | None = request.app.state.forwarder
-        mqtt_consumer: AsyncMQTTConsumer | None = request.app.state.mqtt_consumer
-        return {
-            "status": "ready",
-            "database": "ok",
-            "mqtt_connected": mqtt_consumer.is_connected if mqtt_consumer else None,
-            "grpc_forwarder_target": forwarder.target if forwarder else None,
-            "grpc_connected": forwarder.is_connected if forwarder else None,
-        }
-
-    @fastapi_app.get("/api/telemetry", tags=["Telemetry"])
-    async def list_readings(
-        request: Request,
-        device_id: Annotated[str | None, Query()] = None,
-        limit: Annotated[int, Query(ge=1, le=500)] = 50,
-    ) -> list[ReadingPayload]:
-        repo: TelemetryRepository = request.app.state.repo
-        reports = await repo.list_readings(device_id=device_id, limit=limit)
-        return [ReadingPayload.from_proto(r) for r in reports]
-
-    @fastapi_app.get(
-        "/api/telemetry/live", response_class=EventSourceResponse, tags=["Telemetry"]
+    fastapi_app.add_middleware(
+        CORSMiddleware,
+        allow_origins=cfg.cors_origins,
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
     )
-    async def stream_live_telemetry(
-        request: Request,
-        device_id: Annotated[str, Query()] = "*",
-    ) -> AsyncIterable[ReadingPayload]:
-        hub: _LocalPubSubHub = request.app.state.hub
-        async for reading in hub.subscribe(device_id):
-            yield ReadingPayload.from_proto(reading)
-
-    @fastapi_app.post("/api/telemetry", tags=["Telemetry"])
-    async def report_reading(
-        payload: ReadingPayload,
-        request: Request,
-    ) -> AckResponse:
-        repo: TelemetryRepository = request.app.state.repo
-        hub: _LocalPubSubHub = request.app.state.hub
-        forwarder: GrpcOutboundForwarder | None = request.app.state.forwarder
-        ack = await _ingest_reading(repo, forwarder, hub, payload.to_proto())
-        return AckResponse(
-            success=ack.success,
-            message=ack.message,
-            received_at_unix_ms=ack.received_at_unix_ms,
-        )
+    fastapi_app.include_router(health_router)
+    fastapi_app.include_router(devices_router)
+    fastapi_app.include_router(telemetry_router)
 
     return fastapi_app
 

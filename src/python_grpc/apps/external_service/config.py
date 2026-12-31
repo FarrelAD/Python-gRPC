@@ -20,6 +20,7 @@ class ExternalSettings(BaseSettings):
     log_level: str = "INFO"
 
     database_url: str | None = None
+    cors_origins: list[str] = ["*"]
 
 
 settings = ExternalSettings()

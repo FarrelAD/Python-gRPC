@@ -3,23 +3,25 @@
 from __future__ import annotations
 
 import argparse
-import asyncio
 import logging
 import os
-from collections.abc import AsyncGenerator, AsyncIterable
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
-from typing import Annotated
 
 import grpc
 import uvicorn
-from fastapi import FastAPI, HTTPException, Query, Request
-from fastapi.sse import EventSourceResponse
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 from grpc_health.v1 import health, health_pb2, health_pb2_grpc
 
 from python_grpc.apps.external_service.config import ExternalSettings, settings
+from python_grpc.apps.external_service.routers import (
+    devices_router,
+    health_router,
+    telemetry_router,
+)
 from python_grpc.core.common.config import DEFAULT_GRPC_CHANNEL_OPTIONS
 from python_grpc.core.common.interceptors import ServerLoggingAndRecoveryInterceptor
-from python_grpc.core.common.schemas import ReadingPayload
 from python_grpc.core.common.servicer import DeviceTelemetryServicer
 from python_grpc.core.storage import (
     InMemoryTelemetryRepository,
@@ -85,46 +87,16 @@ def create_app(app_settings: ExternalSettings | None = None) -> FastAPI:
         version="2.0.0",
         lifespan=lifespan,
     )
-
-    @fastapi_app.get("/health/live", tags=["Health"])
-    async def liveness() -> dict[str, str]:
-        return {"status": "ok"}
-
-    @fastapi_app.get("/health/ready", tags=["Health"])
-    async def readiness(request: Request) -> dict[str, object]:
-        repo: TelemetryRepository = request.app.state.repo
-        db_ok = await repo.ping()
-        if not db_ok:
-            raise HTTPException(status_code=503, detail="Database unreachable")
-        return {
-            "status": "ready",
-            "database": "ok",
-            "grpc_port": request.app.state.grpc_port,
-        }
-
-    @fastapi_app.get("/api/telemetry", tags=["Telemetry"])
-    async def list_readings(
-        request: Request,
-        device_id: Annotated[str | None, Query()] = None,
-        limit: Annotated[int, Query(ge=1, le=500)] = 50,
-    ) -> list[ReadingPayload]:
-        repo: TelemetryRepository = request.app.state.repo
-        reports = await repo.list_readings(device_id=device_id, limit=limit)
-        return [ReadingPayload.from_proto(r) for r in reports]
-
-    @fastapi_app.get(
-        "/api/telemetry/live", response_class=EventSourceResponse, tags=["Telemetry"]
+    fastapi_app.add_middleware(
+        CORSMiddleware,
+        allow_origins=cfg.cors_origins,
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
     )
-    async def stream_live_telemetry(
-        request: Request,
-        device_id: Annotated[str, Query()] = "*",
-    ) -> AsyncIterable[ReadingPayload]:
-        servicer: DeviceTelemetryServicer = request.app.state.servicer
-        try:
-            async for reading in servicer.subscribe(device_id):
-                yield ReadingPayload.from_proto(reading)
-        except asyncio.CancelledError:
-            return
+    fastapi_app.include_router(health_router)
+    fastapi_app.include_router(devices_router)
+    fastapi_app.include_router(telemetry_router)
 
     return fastapi_app
 

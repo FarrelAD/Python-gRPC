@@ -101,3 +101,33 @@ class BatchSummaryResponse(BaseModel):
     received: int
     rejected: int
     avg_active_power: float
+
+
+class DeviceSummaryResponse(BaseModel):
+    """Latest status summary for a monitored PZEM-004T device."""
+
+    device_id: str
+    device_type: str
+    last_seen_unix_ms: int
+    latest_reading: ReadingPayload
+
+    @classmethod
+    def from_proto(cls, report: pzem_004t_pb2.ReadingReport) -> DeviceSummaryResponse:
+        return cls(
+            device_id=report.device_id,
+            device_type=report.device_type,
+            last_seen_unix_ms=report.timestamp_unix_ms,
+            latest_reading=ReadingPayload.from_proto(report),
+        )
+
+
+class TelemetrySummaryResponse(BaseModel):
+    """Aggregated electrical telemetry statistics over a time window."""
+
+    device_id: str | None = None
+    count: int
+    avg_voltage: float
+    avg_current: float
+    avg_active_power: float
+    max_active_power: float
+    energy_delta_kwh: float

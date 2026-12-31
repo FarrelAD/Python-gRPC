@@ -168,3 +168,111 @@ async def test_onsite_local_pubsub_and_tls_forwarder_config() -> None:
         await asyncio.wait_for(sub_task, timeout=2.0)
         assert received == ["ESP32-LAN-01"]
         await onsite_client.aclose()
+
+
+@pytest.mark.asyncio
+async def test_client_devices_latest_pagination_and_summary_endpoints() -> None:
+    """Verify /api/devices, /api/devices/{id}/latest, time-range, pagination, and /summary."""
+    ext_app = create_external_app(
+        ExternalSettings(grpc_bind_host="127.0.0.1", grpc_port=0)
+    )
+    async with ext_app.router.lifespan_context(ext_app):
+        grpc_port: int = ext_app.state.grpc_port
+        onsite_app = create_onsite_app(
+            OnsiteSettings(
+                external_grpc_target=f"127.0.0.1:{grpc_port}",
+                mqtt_broker_host=None,
+            )
+        )
+        async with onsite_app.router.lifespan_context(onsite_app):
+            onsite_client = httpx.AsyncClient(
+                transport=httpx.ASGITransport(app=onsite_app),
+                base_url="http://onsite.test",
+            )
+            ext_client = httpx.AsyncClient(
+                transport=httpx.ASGITransport(app=ext_app),
+                base_url="http://external.test",
+            )
+            try:
+                readings = [
+                    {
+                        "device_id": "PZEM-A",
+                        "timestamp_unix_ms": 1000,
+                        "voltage": 230.0,
+                        "current": 1.0,
+                        "active_power": 230.0,
+                        "energy": 10.0,
+                        "frequency": 50.0,
+                        "power_factor": 1.0,
+                    },
+                    {
+                        "device_id": "PZEM-A",
+                        "timestamp_unix_ms": 2000,
+                        "voltage": 232.0,
+                        "current": 2.0,
+                        "active_power": 464.0,
+                        "energy": 12.5,
+                        "frequency": 50.0,
+                        "power_factor": 1.0,
+                    },
+                    {
+                        "device_id": "PZEM-B",
+                        "timestamp_unix_ms": 3000,
+                        "voltage": 229.0,
+                        "current": 1.5,
+                        "active_power": 343.5,
+                        "energy": 5.0,
+                        "frequency": 50.0,
+                        "power_factor": 1.0,
+                    },
+                ]
+                for r in readings:
+                    res = await onsite_client.post("/api/telemetry", json=r)
+                    assert res.status_code == 200
+
+                # Wait for all 3 readings to arrive at Place 2 over gRPC
+                for _ in range(50):
+                    r_all = await ext_client.get("/api/telemetry")
+                    if len(r_all.json()) == 3:
+                        break
+                    await asyncio.sleep(0.02)
+
+                # 1. Device discovery on Place 2
+                devs = await ext_client.get("/api/devices")
+                assert devs.status_code == 200
+                dev_map = {d["device_id"]: d for d in devs.json()}
+                assert set(dev_map.keys()) == {"PZEM-A", "PZEM-B"}
+                assert dev_map["PZEM-A"]["last_seen_unix_ms"] == 2000
+
+                # 2. Latest reading (200 + 404)
+                latest_a = await ext_client.get("/api/devices/PZEM-A/latest")
+                assert latest_a.status_code == 200
+                assert latest_a.json()["timestamp_unix_ms"] == 2000
+                missing = await ext_client.get("/api/devices/UNKNOWN/latest")
+                assert missing.status_code == 404
+
+                # 3. Time-range + pagination
+                filtered = await ext_client.get(
+                    "/api/telemetry?device_id=PZEM-A&start_ms=1500&end_ms=2500"
+                )
+                assert len(filtered.json()) == 1
+                assert filtered.json()[0]["timestamp_unix_ms"] == 2000
+
+                paged = await ext_client.get("/api/telemetry?limit=1&offset=1")
+                assert len(paged.json()) == 1
+                assert paged.json()[0]["timestamp_unix_ms"] == 2000
+
+                # 4. Aggregated summary on both Place 1 and Place 2
+                for client in (onsite_client, ext_client):
+                    summary = await client.get(
+                        "/api/telemetry/summary?device_id=PZEM-A"
+                    )
+                    assert summary.status_code == 200
+                    body = summary.json()
+                    assert body["count"] == 2
+                    assert body["avg_voltage"] == pytest.approx(231.0)
+                    assert body["max_active_power"] == pytest.approx(464.0)
+                    assert body["energy_delta_kwh"] == pytest.approx(2.5)
+            finally:
+                await onsite_client.aclose()
+                await ext_client.aclose()
