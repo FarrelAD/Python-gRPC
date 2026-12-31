@@ -14,7 +14,7 @@ The experiment models **two physically and network-separated places**:
    - External service outside the building network running a **gRPC Server** (`:50051`) to receive pushed telemetry from Place 1, plus an HTTP/REST API (fronted by **Caddy** HTTPS reverse proxy in production) consumed by **Web / Mobile client applications**.
 
 > [!NOTE]
-> **Dual Reverse Proxy (Production)**: In [`compose.prod.yaml`](../compose.prod.yaml), **Place 1** uses `onsite-caddy` ([`Caddyfile.onsite`](../Caddyfile.onsite)) with `tls internal` for same-origin LAN monitoring (`/api/*`, `/api/telemetry/live` SSE, `/docs`), while **Place 2** uses `caddy` ([`Caddyfile`](../Caddyfile)) to terminate public HTTPS (`external-service:8080`) **and** gRPC-over-TLS (`h2c://external-service:50051`).
+> **Dual Reverse Proxy (Production)**: In [`compose.prod.yaml`](../compose.prod.yaml), **Place 1** uses `onsite-caddy` ([`infrastructure/caddy/Caddyfile.onsite`](../infrastructure/caddy/Caddyfile.onsite), `--profile site`) with `tls internal` for same-origin LAN monitoring (`/api/*`, `/api/telemetry/live` SSE, `/docs`), while **Place 2** uses `caddy` ([`infrastructure/caddy/Caddyfile.external`](../infrastructure/caddy/Caddyfile.external), `--profile external`) to terminate public HTTPS (`external-service:8080`) **and** gRPC-over-TLS (`h2c://external-service:50051`).
 
 ![Python-gRPC — PZEM-004t Microservices Architecture](assets/architecture.svg)
 
@@ -94,10 +94,9 @@ sequenceDiagram
 
 ## Compose Files & Environment Profiles
 
-- **Target 2-Site Reference ([`compose.2site.example.yaml`](../compose.2site.example.yaml))**: Documents the split Place 1 (`building-local-network`) and Place 2 (`external-network`) Compose topology using `--profile site` and `--profile external`.
-- **Current Runnable Stack ([`compose.yaml`](../compose.yaml))**: Runs the current Python implementation (`mqtt-broker`, `collector-service`, `postgres`, `rest-gateway`, and `dev` profile `mqtt-sensor-node`).
+- **2-Site Stack ([`compose.yaml`](../compose.yaml))**: Runs the full 2-site implementation (`mqtt-broker`, `onsite-postgres`, `onsite-migrate`, `onsite-fastapi`, `external-postgres`, `external-migrate`, `external-service`, and `dev` profile `mqtt-sensor-node`).
 - **Local Development ([`compose.override.yaml`](../compose.override.yaml))**: Adds `develop.watch` hot-reload rules.
-- **Production ([`compose.prod.yaml`](../compose.prod.yaml))**: Exposes public HTTPS traffic exclusively through `caddy` using [`Caddyfile`](../Caddyfile).
+- **Production ([`compose.prod.yaml`](../compose.prod.yaml))**: Adds site-scoped Caddy ingress proxies (`--profile site` using [`infrastructure/caddy/Caddyfile.onsite`](../infrastructure/caddy/Caddyfile.onsite) on Place 1; `--profile external` using [`infrastructure/caddy/Caddyfile.external`](../infrastructure/caddy/Caddyfile.external) on Place 2).
 
 ---
 

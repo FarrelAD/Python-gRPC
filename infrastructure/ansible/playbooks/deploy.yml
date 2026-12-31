@@ -13,6 +13,12 @@
         state: directory
         mode: "0755"
 
+    - name: Ensure Caddy config directory exists
+      ansible.builtin.file:
+        path: "{{ deploy_path }}/infrastructure/caddy"
+        state: directory
+        mode: "0755"
+
     - name: Copy Compose and Caddy configuration files
       ansible.builtin.copy:
         src: "{{ repo_root }}/{{ item }}"
@@ -21,7 +27,7 @@
       loop:
         - compose.yaml
         - compose.prod.yaml
-        - Caddyfile
+        - infrastructure/caddy/Caddyfile.external
 
     - name: Render .env configuration file
       ansible.builtin.template:
@@ -31,19 +37,19 @@
 
     - name: Pull latest container images
       ansible.builtin.command:
-        cmd: docker compose -f compose.yaml -f compose.prod.yaml pull
+        cmd: docker compose -f compose.yaml -f compose.prod.yaml --profile external pull
         chdir: "{{ deploy_path }}"
       changed_when: true
 
-    - name: Start production services
+    - name: Start Place 2 production services
       ansible.builtin.command:
-        cmd: docker compose -f compose.yaml -f compose.prod.yaml up -d --remove-orphans
+        cmd: docker compose -f compose.yaml -f compose.prod.yaml --profile external up -d --remove-orphans external-postgres external-migrate external-service caddy
         chdir: "{{ deploy_path }}"
       changed_when: true
 
-    - name: Verify REST Gateway readiness endpoint
+    - name: Verify external-service readiness endpoint
       ansible.builtin.uri:
-        url: http://127.0.0.1:8000/health/ready
+        url: http://127.0.0.1:8080/health/ready
         status_code: 200
       register: health_result
       retries: 12

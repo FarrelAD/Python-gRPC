@@ -11,7 +11,7 @@ This project models **two separate places/networks**:
 2. **Place 2 — Outside Network (External / Cloud Service)**:
    - An external service outside the building network receives telemetry over **gRPC** (`StreamTelemetry` / `ReportReading`) from Place 1 and exposes it to **web / mobile client apps**.
 
-> **Status**: The target 2-site architecture and Compose topology are documented in **[docs/architecture.md](docs/architecture.md)** and **[compose.2site.example.yaml](compose.2site.example.yaml)**. The current runnable Python apps (`collector` + `rest_gateway`) and `compose.yaml` still use the initial single-collector layout pending the next code refactor.
+> For the full 2-site architecture breakdown, dual-Caddy reverse proxy setup, and sequence flows, see **[docs/architecture.md](docs/architecture.md)**.
 
 ## Architecture
 
@@ -116,8 +116,8 @@ tests/
     test_postgres_integration.py
 infrastructure/
   ansible/                     # VPS bootstrap & deployment playbooks (see README.md)
+  caddy/                       # Dual-site Caddy configs (Caddyfile.onsite, Caddyfile.external)
 alembic.ini                    # Alembic configuration
-Caddyfile                      # Caddy HTTPS reverse proxy config for production
 Dockerfile                     # multi-app container build (SERVICE_EXTRAS arg)
 compose.yaml                   # base multi-network stack (PostgreSQL, Mosquitto, Collector, Gateway)
 compose.override.yaml          # local dev overrides (develop.watch & exposed ports)
@@ -286,7 +286,7 @@ The repository includes preconfigured GitHub Actions workflows in `.github/workf
    - **Job 3 (`deploy-remote`)**: Connects via SSH to the remote host, pulls pre-built images with `docker compose -f compose.yaml -f compose.prod.yaml pull`, restarts services with `docker compose -f compose.yaml -f compose.prod.yaml up -d --remove-orphans`, and verifies service health with a live HTTP `/health/ready` probe.
 
 3. **VPS Infrastructure as Code (`infrastructure/ansible/`)**:
-   - Provides Ansible playbooks (`bootstrap.yml` and `deploy.yml`) to provision a fresh VPS with Docker and deploy the production stack (`compose.yaml` + `compose.prod.yaml` + `Caddyfile`). See [`infrastructure/ansible/README.md`](infrastructure/ansible/README.md).
+   - Provides Ansible playbooks (`bootstrap.yml` and `deploy.yml`) to provision a fresh VPS with Docker and deploy the Place 2 production stack (`compose.yaml` + `compose.prod.yaml` + `infrastructure/caddy/Caddyfile.external`). See [`infrastructure/ansible/README.md`](infrastructure/ansible/README.md).
 
 ### Target Server GitHub Secrets
 To deploy to a remote server, configure these in **Settings -> Secrets and variables -> Actions**:

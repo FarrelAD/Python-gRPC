@@ -1,6 +1,6 @@
 # VPS Infrastructure as Code (Ansible)
 
-Idempotent Ansible playbooks for bootstrapping an Ubuntu/Debian VPS and deploying the `Python-gRPC` production stack (`compose.yaml` + `compose.prod.yaml` + `Caddyfile`).
+Idempotent Ansible playbooks for bootstrapping an Ubuntu/Debian VPS and deploying the `Python-gRPC` Place 2 production stack (`compose.yaml` + `compose.prod.yaml` + `infrastructure/caddy/Caddyfile.external`).
 
 ## Setup
 
