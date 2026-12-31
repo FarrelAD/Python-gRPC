@@ -62,7 +62,7 @@ async def ingest_reading(
     stored_id = await repo.save_reading(report)
     hub.broadcast(report)
     if forwarder is not None:
-        forwarder.enqueue(report)
+        forwarder.enqueue(report, reading_id=stored_id)
     return pzem_004t_pb2.Ack(
         success=True,
         message=f"stored reading #{stored_id} from {report.device_id}",

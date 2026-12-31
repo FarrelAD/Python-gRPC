@@ -76,7 +76,16 @@ class OnsiteBase(DeclarativeBase):
 
 
 class OnsiteTelemetryReadingModel(TelemetryReadingMixin, OnsiteBase):
-    """Place 1 persisted PZEM-004T reading."""
+    """Place 1 persisted PZEM-004T reading with transactional outbox sync state."""
+
+    __table_args__ = (
+        Index("ix_telemetry_device_ts", "device_id", "timestamp_unix_ms"),
+        Index("ix_onsite_unsynced_id", "synced_at", "id"),
+    )
+
+    synced_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True, default=None
+    )
 
 
 class ExternalBase(DeclarativeBase):

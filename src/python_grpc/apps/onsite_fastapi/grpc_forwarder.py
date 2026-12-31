@@ -1,4 +1,4 @@
-"""Outbound gRPC forwarder pushing Place 1 telemetry to Place 2."""
+"""Outbound gRPC forwarder using tenacity retries and PostgreSQL outbox recovery."""
 
 from __future__ import annotations
 
@@ -8,21 +8,34 @@ import logging
 from pathlib import Path
 
 import grpc
+from tenacity import (
+    AsyncRetrying,
+    RetryCallState,
+    retry_if_exception_type,
+    wait_random_exponential,
+)
 
 from python_grpc.core.common.config import DEFAULT_GRPC_CHANNEL_OPTIONS
 from python_grpc.core.common.interceptors import RequestIdClientInterceptor
+from python_grpc.core.storage import TelemetryRepository
 from python_grpc.proto import pzem_004t_pb2, pzem_004t_pb2_grpc
 
 logger = logging.getLogger("onsite_grpc_forwarder")
 
 
 class GrpcOutboundForwarder:
-    """Non-blocking background worker that pushes readings outbound over gRPC."""
+    """Non-blocking background worker pushing Place 1 readings outbound over gRPC.
+
+    Uses `tenacity.AsyncRetrying` (exponential backoff + jitter) for transient WAN
+    failures and a `TelemetryRepository` outbox (`list_unsynced` / `mark_synced`)
+    so unsent readings survive container restarts.
+    """
 
     def __init__(
         self,
         target: str,
         *,
+        repository: TelemetryRepository | None = None,
         tls_enabled: bool = False,
         ca_cert_path: str | None = None,
         queue_size: int = 1000,
@@ -30,10 +43,11 @@ class GrpcOutboundForwarder:
         retry_max_s: float = 30.0,
     ) -> None:
         self.target = target
+        self._repository = repository
         self.tls_enabled = tls_enabled
         self.ca_cert_path = ca_cert_path
-        self._queue: asyncio.Queue[pzem_004t_pb2.ReadingReport] = asyncio.Queue(
-            maxsize=queue_size
+        self._queue: asyncio.Queue[tuple[int | None, pzem_004t_pb2.ReadingReport]] = (
+            asyncio.Queue(maxsize=queue_size)
         )
         self._retry_base_s = retry_base_s
         self._retry_max_s = retry_max_s
@@ -43,16 +57,20 @@ class GrpcOutboundForwarder:
         self.is_connected: bool = False
         self.forwarded_count: int = 0
 
-    def enqueue(self, report: pzem_004t_pb2.ReadingReport) -> None:
+    def enqueue(
+        self,
+        report: pzem_004t_pb2.ReadingReport,
+        reading_id: int | None = None,
+    ) -> None:
         """Enqueue a reading without blocking local MQTT/PostgreSQL ingestion."""
         if self._queue.full():
             with contextlib.suppress(asyncio.QueueEmpty):
                 self._queue.get_nowait()
                 logger.warning(
-                    "Outbound gRPC queue full (%d); dropped oldest reading.",
+                    "Outbound gRPC queue full (%d); dropped oldest reading (still in DB outbox).",
                     self._queue.maxsize,
                 )
-        self._queue.put_nowait(report)
+        self._queue.put_nowait((reading_id, report))
 
     def _create_channel(self) -> grpc.aio.Channel:
         interceptors = [RequestIdClientInterceptor(client_version="onsite-1.0")]
@@ -74,9 +92,17 @@ class GrpcOutboundForwarder:
         )
 
     async def start(self) -> None:
-        """Open the gRPC channel and start the background forwarding worker."""
+        """Open the gRPC channel, replay any unsynced outbox rows, and start worker."""
         self._channel = self._create_channel()
         self._stub = pzem_004t_pb2_grpc.DeviceTelemetryStub(self._channel)
+        if self._repository is not None:
+            pending = await self._repository.list_unsynced(limit=self._queue.maxsize)
+            for row_id, report in pending:
+                self.enqueue(report, reading_id=row_id)
+            if pending:
+                logger.info(
+                    "Re-queued %d unsynced outbox reading(s) on startup.", len(pending)
+                )
         self._worker_task = asyncio.create_task(
             self._run_worker(), name="grpc-outbound-forwarder"
         )
@@ -100,38 +126,52 @@ class GrpcOutboundForwarder:
         self.is_connected = False
         logger.info("Stopped gRPC outbound forwarder.")
 
-    async def _send_with_retry(self, report: pzem_004t_pb2.ReadingReport) -> None:
-        delay = self._retry_base_s
-        while True:
-            if self._stub is None:
-                return
-            try:
+    def _before_retry_sleep(self, retry_state: RetryCallState) -> None:
+        self.is_connected = False
+        exc = retry_state.outcome.exception() if retry_state.outcome else None
+        sleep_s = retry_state.next_action.sleep if retry_state.next_action else 0.0
+        logger.warning(
+            "Outbound gRPC push to %s failed (attempt %d, err=%s). Retrying in %.2fs...",
+            self.target,
+            retry_state.attempt_number,
+            exc,
+            sleep_s,
+        )
+
+    async def _send_with_retry(
+        self,
+        reading_id: int | None,
+        report: pzem_004t_pb2.ReadingReport,
+    ) -> None:
+        async for attempt in AsyncRetrying(
+            retry=retry_if_exception_type(grpc.RpcError),
+            wait=wait_random_exponential(
+                multiplier=self._retry_base_s,
+                max=self._retry_max_s,
+            ),
+            before_sleep=self._before_retry_sleep,
+            reraise=True,
+        ):
+            with attempt:
+                if self._stub is None:
+                    return
                 ack = await self._stub.ReportReading(report, timeout=5.0)
                 self.is_connected = True
                 if ack.success:
                     self.forwarded_count += 1
+                    if self._repository is not None and reading_id is not None:
+                        await self._repository.mark_synced(reading_id)
                 else:
                     logger.warning(
                         "Place 2 rejected reading from %s: %s",
                         report.device_id,
                         ack.message,
                     )
-                return
-            except grpc.RpcError as exc:
-                self.is_connected = False
-                logger.warning(
-                    "Outbound gRPC push to %s failed (%s). Retrying in %.1fs...",
-                    self.target,
-                    exc.code(),
-                    delay,
-                )
-                await asyncio.sleep(delay)
-                delay = min(delay * 2.0, self._retry_max_s)
 
     async def _run_worker(self) -> None:
         while True:
-            report = await self._queue.get()
+            reading_id, report = await self._queue.get()
             try:
-                await self._send_with_retry(report)
+                await self._send_with_retry(reading_id, report)
             finally:
                 self._queue.task_done()

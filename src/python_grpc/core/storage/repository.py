@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
+from datetime import UTC, datetime
 from typing import Protocol
 
-from sqlalchemy import func, select, text
+from sqlalchemy import func, select, text, update
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
     AsyncSession,
@@ -14,7 +15,10 @@ from sqlalchemy.ext.asyncio import (
 )
 
 from python_grpc.core.common.schemas import TelemetrySummaryResponse
-from python_grpc.core.storage.models import TelemetryReadingModel
+from python_grpc.core.storage.models import (
+    OnsiteTelemetryReadingModel,
+    TelemetryReadingModel,
+)
 from python_grpc.proto import pzem_004t_pb2
 
 
@@ -86,6 +90,12 @@ class TelemetryRepository(Protocol):
         end_ms: int | None = None,
     ) -> TelemetrySummaryResponse: ...
 
+    async def list_unsynced(
+        self, limit: int = 100
+    ) -> list[tuple[int, pzem_004t_pb2.ReadingReport]]: ...
+
+    async def mark_synced(self, reading_id: int) -> None: ...
+
     async def ping(self) -> bool: ...
 
     async def close(self) -> None: ...
@@ -96,6 +106,7 @@ class InMemoryTelemetryRepository:
 
     def __init__(self) -> None:
         self._readings: list[pzem_004t_pb2.ReadingReport] = []
+        self._synced_ids: set[int] = set()
 
     @property
     def readings(self) -> list[pzem_004t_pb2.ReadingReport]:
@@ -161,6 +172,20 @@ class InMemoryTelemetryRepository:
     ) -> TelemetrySummaryResponse:
         return _compute_summary(self._filter(device_id, start_ms, end_ms), device_id)
 
+    async def list_unsynced(
+        self, limit: int = 100
+    ) -> list[tuple[int, pzem_004t_pb2.ReadingReport]]:
+        unsynced: list[tuple[int, pzem_004t_pb2.ReadingReport]] = []
+        for idx, r in enumerate(self._readings, start=1):
+            if idx not in self._synced_ids:
+                unsynced.append((idx, r))
+                if len(unsynced) >= limit:
+                    break
+        return unsynced
+
+    async def mark_synced(self, reading_id: int) -> None:
+        self._synced_ids.add(reading_id)
+
     async def ping(self) -> bool:
         return True
 
@@ -171,8 +196,15 @@ class InMemoryTelemetryRepository:
 class PostgresTelemetryRepository:
     """Async SQLAlchemy + psycopg PostgreSQL telemetry repository."""
 
-    def __init__(self, database_url: str) -> None:
+    def __init__(
+        self,
+        database_url: str,
+        *,
+        model_cls: type[TelemetryReadingModel]
+        | type[OnsiteTelemetryReadingModel] = TelemetryReadingModel,
+    ) -> None:
         self._database_url: str = normalize_postgres_url(database_url)
+        self._model_cls = model_cls
         self._engine: AsyncEngine = create_async_engine(
             self._database_url,
             pool_pre_ping=True,
@@ -184,7 +216,7 @@ class PostgresTelemetryRepository:
 
     async def save_reading(self, report: pzem_004t_pb2.ReadingReport) -> int:
         async with self._session_factory() as session:
-            row = TelemetryReadingModel.from_proto(report)
+            row = self._model_cls.from_proto(report)
             session.add(row)
             await session.commit()
             return row.id
@@ -195,7 +227,7 @@ class PostgresTelemetryRepository:
         if not reports:
             return 0
         async with self._session_factory() as session:
-            rows = [TelemetryReadingModel.from_proto(r) for r in reports]
+            rows = [self._model_cls.from_proto(r) for r in reports]
             session.add_all(rows)
             await session.commit()
             return len(rows)
@@ -287,6 +319,33 @@ class PostgresTelemetryRepository:
                 max_active_power=round(float(row[4] or 0.0), 3),
                 energy_delta_kwh=round(float(row[6] or 0.0) - float(row[5] or 0.0), 4),
             )
+
+    async def list_unsynced(
+        self, limit: int = 100
+    ) -> list[tuple[int, pzem_004t_pb2.ReadingReport]]:
+        if not hasattr(self._model_cls, "synced_at"):
+            return []
+        async with self._session_factory() as session:
+            stmt = (
+                select(OnsiteTelemetryReadingModel)
+                .where(OnsiteTelemetryReadingModel.synced_at.is_(None))
+                .order_by(OnsiteTelemetryReadingModel.id.asc())
+                .limit(limit)
+            )
+            result = await session.scalars(stmt)
+            return [(row.id, row.to_proto()) for row in result.all()]
+
+    async def mark_synced(self, reading_id: int) -> None:
+        if not hasattr(self._model_cls, "synced_at"):
+            return
+        async with self._session_factory() as session:
+            stmt = (
+                update(OnsiteTelemetryReadingModel)
+                .where(OnsiteTelemetryReadingModel.id == reading_id)
+                .values(synced_at=datetime.now(UTC))
+            )
+            await session.execute(stmt)
+            await session.commit()
 
     async def ping(self) -> bool:
         try:

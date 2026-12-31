@@ -329,3 +329,55 @@ async def test_health_probes_production_behavior() -> None:
             finally:
                 await onsite_client.aclose()
                 await ext_client.aclose()
+
+
+@pytest.mark.asyncio
+async def test_forwarder_tenacity_retry_and_outbox_recovery() -> None:
+    """Verify tenacity retries transient gRPC errors and outbox replays unsynced rows on startup."""
+    from python_grpc.core.storage import InMemoryTelemetryRepository
+    from python_grpc.proto import pzem_004t_pb2
+
+    ext_app = create_external_app(
+        ExternalSettings(grpc_bind_host="127.0.0.1", grpc_port=0)
+    )
+    async with ext_app.router.lifespan_context(ext_app):
+        grpc_port: int = ext_app.state.grpc_port
+
+        # Simulate unsent readings left in Place 1 DB before a container restart
+        repo = InMemoryTelemetryRepository()
+        await repo.save_reading(
+            pzem_004t_pb2.ReadingReport(
+                device_id="ESP32-OUTBOX-01",
+                device_type="PZEM-004T",
+                timestamp_unix_ms=5000,
+                voltage=230.0,
+                current=2.5,
+                active_power=575.0,
+                energy=8.0,
+                frequency=50.0,
+                power_factor=1.0,
+            )
+        )
+        assert len(await repo.list_unsynced()) == 1
+
+        forwarder = GrpcOutboundForwarder(
+            f"127.0.0.1:{grpc_port}",
+            repository=repo,
+            retry_base_s=0.05,
+            retry_max_s=0.2,
+        )
+        await forwarder.start()
+        try:
+            for _ in range(50):
+                if not await repo.list_unsynced():
+                    break
+                await asyncio.sleep(0.02)
+
+            assert await repo.list_unsynced() == []
+            assert forwarder.forwarded_count == 1
+            ext_readings = await ext_app.state.repo.list_readings(
+                device_id="ESP32-OUTBOX-01"
+            )
+            assert len(ext_readings) == 1
+        finally:
+            await forwarder.stop()

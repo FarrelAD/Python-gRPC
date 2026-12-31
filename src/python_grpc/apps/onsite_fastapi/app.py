@@ -24,6 +24,7 @@ from python_grpc.apps.onsite_fastapi.routers import (
 from python_grpc.core.common.mqtt import AsyncMQTTConsumer
 from python_grpc.core.storage import (
     InMemoryTelemetryRepository,
+    OnsiteTelemetryReadingModel,
     PostgresTelemetryRepository,
     TelemetryRepository,
 )
@@ -38,7 +39,9 @@ def create_app(app_settings: OnsiteSettings | None = None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(fastapi_app: FastAPI) -> AsyncGenerator[None]:
         repo: TelemetryRepository = (
-            PostgresTelemetryRepository(cfg.database_url)
+            PostgresTelemetryRepository(
+                cfg.database_url, model_cls=OnsiteTelemetryReadingModel
+            )
             if cfg.database_url
             else InMemoryTelemetryRepository()
         )
@@ -46,6 +49,7 @@ def create_app(app_settings: OnsiteSettings | None = None) -> FastAPI:
         forwarder: GrpcOutboundForwarder | None = (
             GrpcOutboundForwarder(
                 cfg.external_grpc_target,
+                repository=repo,
                 tls_enabled=cfg.external_grpc_tls,
                 ca_cert_path=cfg.external_grpc_ca_cert,
                 queue_size=cfg.grpc_forward_queue_size,

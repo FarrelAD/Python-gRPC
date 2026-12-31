@@ -1,6 +1,13 @@
 """Storage backends and ORM models for telemetry persistence."""
 
-from python_grpc.core.storage.models import Base, TelemetryReadingModel
+from python_grpc.core.storage.models import (
+    Base,
+    ExternalBase,
+    ExternalTelemetryReadingModel,
+    OnsiteBase,
+    OnsiteTelemetryReadingModel,
+    TelemetryReadingModel,
+)
 from python_grpc.core.storage.repository import (
     InMemoryTelemetryRepository,
     PostgresTelemetryRepository,
@@ -10,7 +17,11 @@ from python_grpc.core.storage.repository import (
 
 __all__ = [
     "Base",
+    "ExternalBase",
+    "ExternalTelemetryReadingModel",
     "InMemoryTelemetryRepository",
+    "OnsiteBase",
+    "OnsiteTelemetryReadingModel",
     "PostgresTelemetryRepository",
     "TelemetryReadingModel",
     "TelemetryRepository",
