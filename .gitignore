@@ -232,3 +232,7 @@ infrastructure/ansible/group_vars/all.yml
 # PlatformIO build artifacts & local ESP32 credentials
 firmware/**/.pio/
 firmware/**/include/edge_config.h
+
+# PlatformIO project library sources
+!firmware/esp32-pzem004t/lib/
+!firmware/esp32-pzem004t/lib/telemetry_core/
