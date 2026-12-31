@@ -17,9 +17,10 @@ Follow these design tokens and workflow rules whenever creating or modifying `.d
 - **Banner**: Center horizontally on `pageWidth`; `height=44`, `y=20`, `arcSize=16`.
 - **Outer Stack (`docker_stack`)**: `30 px` outer margin, `28 px` inner horizontal/bottom margin, `48 px` top margin (to clear `docker_logo` `48×48` and `docker_title` `height=28`).
 - **Tier & Card Gaps**:
-  - Cross-tier gap (e.g., Place 1 ↔ Place 2): `>= 100 px`.
-  - Inter-card gap with an edge label: `>= 42 px` horizontal, `>= 48 px` vertical.
+  - Cross-tier gap (e.g., Place 1 ↔ Place 2, or Facility ↔ Carrier WAN): `>= 80 px` (`100 px`+ for multi-line labels).
+  - Inter-card gap with an edge label: `>= 56 px` horizontal, `>= 50 px` vertical.
   - Sub-boxes stacked inside a service card: `14 px`–`16 px` vertical gap, `18 px`–`20 px` side padding.
+- **Border Clearance**: Never route an edge segment or place a label directly along a container/room/rack border; keep routed segments at least `20 px` clear of any box outline.
 
 ## 2. Color Palette & Borders
 
