@@ -78,13 +78,16 @@ class GrpcOutboundForwarder:
         self._worker_task: asyncio.Task[None] | None = None
         self._control_task: asyncio.Task[None] | None = None
         self._stop_event: asyncio.Event = asyncio.Event()
+        self._outbox_lock: asyncio.Lock = asyncio.Lock()
         self._active_calls: set[grpc.aio.StreamStreamCall[object, object]] = set()
-        self._flushed_ids: set[int] = set()
+        self._flushed_ids: dict[int, None] = {}
+        self._max_flushed_ids: int = max(queue_size * 2, 2000)
         self.is_connected: bool = False
         self.is_control_connected: bool = False
         self.forwarded_count: int = 0
         self.sample_interval_s: float | None = None
         self.received_commands: list[dict[str, object]] = []
+        self._max_received_commands: int = 200
 
     def enqueue(
         self,
@@ -186,42 +189,63 @@ class GrpcOutboundForwarder:
             sleep_s,
         )
 
-    async def _flush_outbox_batches(self) -> None:
+    def _record_flushed_id(self, row_id: int) -> None:
+        self._flushed_ids[row_id] = None
+        if len(self._flushed_ids) > self._max_flushed_ids:
+            oldest = next(iter(self._flushed_ids))
+            self._flushed_ids.pop(oldest, None)
+
+    async def _flush_outbox_batches(self) -> int:
         """Drain unsynced outbox rows in batches via client-streaming ReportReadings."""
         if self._repository is None or self._stub is None:
-            return
-        while True:
-            pending = await self._repository.list_unsynced(
-                limit=self._outbox_batch_size
-            )
-            if not pending:
-                return
+            return 0
+        flushed_total = 0
+        async with self._outbox_lock:
+            while True:
+                pending = await self._repository.list_unsynced(
+                    limit=self._outbox_batch_size
+                )
+                if not pending:
+                    return flushed_total
 
-            async def _batch_iter(
-                items: list[tuple[int, pzem_004t_pb2.ReadingReport]],
-            ) -> AsyncIterator[pzem_004t_pb2.ReadingReport]:
-                for _, report in items:
-                    if not report.building_id:
-                        report.building_id = self.building_id
-                    yield report
+                async def _batch_iter(
+                    items: list[tuple[int, pzem_004t_pb2.ReadingReport]],
+                ) -> AsyncIterator[pzem_004t_pb2.ReadingReport]:
+                    for _, report in items:
+                        if not report.building_id:
+                            report.building_id = self.building_id
+                        yield report
 
-            summary = await self._stub.ReportReadings(
-                _batch_iter(pending),
-                timeout=15.0,
-                metadata=self._call_metadata(),
+                summary = await self._stub.ReportReadings(
+                    _batch_iter(pending),
+                    timeout=15.0,
+                    metadata=self._call_metadata(),
+                )
+                self.is_connected = True
+                for row_id, _ in pending:
+                    await self._repository.mark_synced(row_id)
+                    self._record_flushed_id(row_id)
+                self.forwarded_count += summary.received
+                flushed_total += len(pending)
+                logger.info(
+                    "Outbox catch-up flushed %d reading(s) via ReportReadings (building=%s).",
+                    len(pending),
+                    self.building_id,
+                )
+                if len(pending) < self._outbox_batch_size:
+                    return flushed_total
+
+    async def flush_outbox_if_connected(self) -> int:
+        """Safety-net catch-up: drain any stranded outbox rows while live-connected."""
+        if not self.is_connected or self._stub is None or self._repository is None:
+            return 0
+        try:
+            return await self._flush_outbox_batches()
+        except grpc.RpcError as exc:
+            logger.warning(
+                "Scheduled outbox catch-up to %s failed: %s", self.target, exc
             )
-            self.is_connected = True
-            for row_id, _ in pending:
-                await self._repository.mark_synced(row_id)
-                self._flushed_ids.add(row_id)
-            self.forwarded_count += summary.received
-            logger.info(
-                "Outbox catch-up flushed %d reading(s) via ReportReadings (building=%s).",
-                len(pending),
-                self.building_id,
-            )
-            if len(pending) < self._outbox_batch_size:
-                return
+            return 0
 
     async def _stream_live_telemetry(self) -> None:
         """Maintain a persistent StreamTelemetry bidi stream for live readings."""
@@ -234,7 +258,7 @@ class GrpcOutboundForwarder:
             while not self._stop_event.is_set():
                 reading_id, report = await self._queue.get()
                 if reading_id is not None and reading_id in self._flushed_ids:
-                    self._flushed_ids.discard(reading_id)
+                    self._flushed_ids.pop(reading_id, None)
                     self._queue.task_done()
                     continue
                 pending_ids.append(reading_id)
@@ -299,6 +323,8 @@ class GrpcOutboundForwarder:
                 "issued_at_unix_ms": cmd.issued_at_unix_ms,
             }
         )
+        if len(self.received_commands) > self._max_received_commands:
+            del self.received_commands[: -self._max_received_commands]
         if self._on_command is not None:
             return await self._on_command(cmd)
 

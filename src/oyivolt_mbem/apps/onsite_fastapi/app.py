@@ -129,6 +129,8 @@ def create_app(app_settings: OnsiteSettings | None = None) -> FastAPI:
         scheduler = create_onsite_scheduler(
             user_sync=user_sync,
             user_sync_interval_s=cfg.user_sync_interval_s,
+            forwarder=forwarder,
+            outbox_catchup_interval_s=cfg.grpc_outbox_catchup_interval_s,
         )
         scheduler.start()
 

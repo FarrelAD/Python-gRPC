@@ -36,6 +36,7 @@ class OnsiteSettings(BaseSettings):
     external_grpc_auth_token: str | None = None
     grpc_forward_queue_size: int = Field(default=1000, ge=1, le=100_000)
     grpc_outbox_batch_size: int = Field(default=100, ge=1, le=5000)
+    grpc_outbox_catchup_interval_s: float = Field(default=60.0, ge=5.0, le=3600.0)
     api_auth_token: str | None = None
     auth_jwt_secret: str | None = None
     auth_token_ttl_s: int = Field(default=3600, ge=60, le=86400)
