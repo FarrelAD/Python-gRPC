@@ -90,6 +90,20 @@
       "skillPath": "skills/pydantic/SKILL.md",
       "source": "pydantic/skills",
       "sourceType": "github"
+    },
+    "react-router": {
+      "commit": "30e51948fba1cbb78ea9f0744b2b439b046e8707",
+      "computedHash": "06bbe1a320650078d6ad064c38ebe71589bde0775fe2d4417c38929a198c4d60",
+      "skillPath": ".agents/skills/react-router/SKILL.md",
+      "source": "remix-run/react-router",
+      "sourceType": "github"
+    },
+    "shadcn": {
+      "commit": "00d00f6a6c64c5854dcfa5be1351d9f00c57383c",
+      "computedHash": "837ecde5b9364a0fd9b8c422c00476e7b3e962d94d6380d6a203d5b6913463ed",
+      "skillPath": "skills/shadcn/SKILL.md",
+      "source": "shadcn-ui/ui",
+      "sourceType": "github"
     }
   },
   "version": 2
