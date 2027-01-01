@@ -5,6 +5,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
+from slowapi import Limiter  # type: ignore[import-untyped]
 
 from oyivolt_mbem.core.common.auth import (
     AuthenticatedUser,
@@ -15,6 +16,7 @@ from oyivolt_mbem.core.common.auth import (
     hash_password,
     verify_password,
 )
+from oyivolt_mbem.core.common.rate_limit import create_limiter
 from oyivolt_mbem.core.common.user_store import UserStore
 
 
@@ -60,9 +62,12 @@ def make_auth_router(
     auth_dep: Callable[[str | None, str | None], AuthenticatedUser],
     site: SiteType,
     building_id: str | None = None,
+    limiter: Limiter | None = None,
+    auth_rate_limit: str = "15/minute",
 ) -> APIRouter:
     """Create the shared /api/auth router for Place 1 or Place 2."""
     router = APIRouter(prefix="/api/auth", tags=["Auth"])
+    active_limiter = limiter or create_limiter()
 
     @router.get("/status", response_model=AuthStatusResponse)
     async def auth_status(request: Request) -> AuthStatusResponse:
@@ -75,6 +80,7 @@ def make_auth_router(
         )
 
     @router.post("/login", response_model=LoginResponse)
+    @active_limiter.limit(auth_rate_limit)
     async def login(request: Request, body: LoginRequest) -> LoginResponse:
         jwt_secret: str | None = getattr(request.app.state, "jwt_secret", None)
         if not jwt_secret:
@@ -121,6 +127,7 @@ def make_auth_router(
         return user
 
     @router.post("/change-password", response_model=ChangePasswordResponse)
+    @active_limiter.limit(auth_rate_limit)
     async def change_password(
         request: Request,
         body: ChangePasswordRequest,

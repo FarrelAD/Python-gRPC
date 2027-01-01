@@ -10,6 +10,7 @@ from contextlib import asynccontextmanager
 
 import grpc
 import uvicorn
+from asgi_correlation_id import CorrelationIdMiddleware  # type: ignore[import-untyped]
 from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from grpc_health.v1 import health, health_pb2, health_pb2_grpc
@@ -27,10 +28,12 @@ from oyivolt_mbem.apps.external_service.routers import (
 from oyivolt_mbem.core.common.auth import make_api_auth_dependency
 from oyivolt_mbem.core.common.auth_router import make_auth_router
 from oyivolt_mbem.core.common.config import DEFAULT_GRPC_CHANNEL_OPTIONS
+from oyivolt_mbem.core.common.errors import register_exception_handlers
 from oyivolt_mbem.core.common.interceptors import (
     ServerAuthInterceptor,
     ServerLoggingAndRecoveryInterceptor,
 )
+from oyivolt_mbem.core.common.rate_limit import create_limiter, register_rate_limiting
 from oyivolt_mbem.core.common.servicer import DeviceTelemetryServicer
 from oyivolt_mbem.core.common.user_store import (
     InMemoryUserStore,
@@ -138,6 +141,10 @@ def create_app(app_settings: ExternalSettings | None = None) -> FastAPI:
         allow_methods=["*"],
         allow_headers=["*"],
     )
+    fastapi_app.add_middleware(CorrelationIdMiddleware)
+    limiter = create_limiter()
+    register_exception_handlers(fastapi_app)
+    register_rate_limiting(fastapi_app, limiter)
     auth_dep = make_api_auth_dependency(
         cfg.api_auth_token,
         jwt_secret=cfg.auth_jwt_secret,
@@ -146,7 +153,9 @@ def create_app(app_settings: ExternalSettings | None = None) -> FastAPI:
     auth_deps = [Depends(auth_dep)]
     admin_router, internal_router = make_admin_routers(auth_dep)
     fastapi_app.include_router(health_router)
-    fastapi_app.include_router(make_auth_router(auth_dep=auth_dep, site="place2"))
+    fastapi_app.include_router(
+        make_auth_router(auth_dep=auth_dep, site="place2", limiter=limiter)
+    )
     fastapi_app.include_router(admin_router)
     fastapi_app.include_router(internal_router)
     fastapi_app.include_router(buildings_router, dependencies=auth_deps)

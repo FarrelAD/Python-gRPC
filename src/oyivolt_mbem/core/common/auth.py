@@ -5,13 +5,14 @@ from __future__ import annotations
 import base64
 import hashlib
 import hmac
-import json
 import os
 import time
 from collections.abc import Callable
 from typing import Annotated, Literal
 
+import jwt
 from fastapi import Depends, Header, HTTPException
+from jwt import InvalidTokenError
 from pydantic import BaseModel, Field
 
 UserRole = Literal["admin", "company_manager", "building_manager", "operator"]
@@ -71,54 +72,26 @@ def create_access_token(
 ) -> str:
     """Create a signed HS256 JWT for the given user."""
     now = int(time.time())
-    header = _b64url_encode(
-        json.dumps({"alg": "HS256", "typ": "JWT"}, separators=(",", ":")).encode()
-    )
-    payload = _b64url_encode(
-        json.dumps(
-            {
-                "sub": user.username,
-                "role": user.role,
-                "buildings": user.allowed_buildings,
-                "iat": now,
-                "exp": now + expires_in_s,
-            },
-            separators=(",", ":"),
-        ).encode()
-    )
-    signing_input = f"{header}.{payload}".encode("ascii")
-    sig = hmac.new(secret.encode("utf-8"), signing_input, hashlib.sha256).digest()
-    return f"{header}.{payload}.{_b64url_encode(sig)}"
+    payload = {
+        "sub": user.username,
+        "role": user.role,
+        "buildings": user.allowed_buildings,
+        "iat": now,
+        "exp": now + expires_in_s,
+    }
+    return jwt.encode(payload, secret, algorithm="HS256")
 
 
 def decode_access_token(token: str, secret: str) -> AuthenticatedUser | None:
     """Verify an HS256 JWT and return its AuthenticatedUser, or None if invalid/expired."""
-    parts = token.split(".")
-    if len(parts) != 3:
-        return None
-    header_b64, payload_b64, sig_b64 = parts
-    signing_input = f"{header_b64}.{payload_b64}".encode("ascii")
-    expected_sig = hmac.new(
-        secret.encode("utf-8"), signing_input, hashlib.sha256
-    ).digest()
     try:
-        actual_sig = _b64url_decode(sig_b64)
-    except Exception:
-        return None
-    if not hmac.compare_digest(actual_sig, expected_sig):
-        return None
-
-    try:
-        payload = json.loads(_b64url_decode(payload_b64).decode("utf-8"))
-        exp = int(payload["exp"])
-        if exp < int(time.time()):
-            return None
+        payload = jwt.decode(token, secret, algorithms=["HS256"])
         return AuthenticatedUser(
             username=str(payload["sub"]),
             role=payload["role"],
             allowed_buildings=[str(b) for b in payload.get("buildings", ["*"])],
         )
-    except Exception:
+    except InvalidTokenError, KeyError, TypeError, ValueError:
         return None
 
 
