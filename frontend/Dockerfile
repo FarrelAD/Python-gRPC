@@ -16,14 +16,13 @@ COPY packages/shared ./packages/shared
 COPY apps/${APP_NAME} ./apps/${APP_NAME}
 RUN pnpm --filter @oyivolt/${APP_NAME} build
 
-FROM nginx:1.27-alpine AS runtime
+FROM caddy:2.11-alpine AS runtime
 
 ARG APP_NAME=central
 ENV API_UPSTREAM=http://external-service:8080
-ENV NGINX_ENVSUBST_FILTER=API_UPSTREAM
 
-COPY nginx.conf /etc/nginx/templates/default.conf.template
-COPY --from=build /app/apps/${APP_NAME}/build/client /usr/share/nginx/html
+COPY Caddyfile /etc/caddy/Caddyfile
+COPY --from=build /app/apps/${APP_NAME}/build/client /srv
 
 EXPOSE 80
 HEALTHCHECK --interval=10s --timeout=3s --start-period=5s --retries=3 \
