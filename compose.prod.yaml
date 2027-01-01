@@ -43,7 +43,7 @@ services:
     ports: !override
       - "127.0.0.1:3000:80"
 
-  caddy:
+  external-caddy:
     image: caddy:2.11-alpine
     profiles: ["external"]
     ports:
@@ -54,8 +54,8 @@ services:
       - GRPC_DOMAIN=${GRPC_DOMAIN:-grpc.localhost}
     volumes:
       - ./infrastructure/caddy/Caddyfile.external:/etc/caddy/Caddyfile:ro
-      - caddy_data:/data
-      - caddy_config:/config
+      - external_caddy_data:/data
+      - external_caddy_config:/config
     depends_on:
       external-service:
         condition: service_healthy
@@ -69,5 +69,5 @@ services:
 volumes:
   onsite_caddy_data:
   onsite_caddy_config:
-  caddy_data:
-  caddy_config:
+  external_caddy_data:
+  external_caddy_config:
