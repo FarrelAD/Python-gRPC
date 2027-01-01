@@ -150,6 +150,10 @@ services:
       - EXTERNAL_GRPC_TARGET=external.cloud.internal:50051
       - EXTERNAL_GRPC_AUTH_TOKEN=${GRPC_AUTH_TOKEN:-}
       - API_AUTH_TOKEN=${ONSITE_API_AUTH_TOKEN:-}
+      - AUTH_JWT_SECRET=${AUTH_JWT_SECRET:-}
+      - AUTH_TOKEN_TTL_S=${AUTH_TOKEN_TTL_S:-3600}
+      - AUTH_ADMIN_USERNAME=${AUTH_ADMIN_USERNAME:-admin}
+      - AUTH_ADMIN_PASSWORD=${AUTH_ADMIN_PASSWORD:-}
     env_file:
       - path: .env
         required: false
@@ -206,6 +210,10 @@ services:
       - GRPC_AUTH_TOKEN=${GRPC_AUTH_TOKEN:-}
       - GRPC_BUILDING_TOKENS=${GRPC_BUILDING_TOKENS:-}
       - API_AUTH_TOKEN=${EXTERNAL_API_AUTH_TOKEN:-}
+      - AUTH_JWT_SECRET=${AUTH_JWT_SECRET:-}
+      - AUTH_TOKEN_TTL_S=${AUTH_TOKEN_TTL_S:-3600}
+      - AUTH_ADMIN_USERNAME=${AUTH_ADMIN_USERNAME:-admin}
+      - AUTH_ADMIN_PASSWORD=${AUTH_ADMIN_PASSWORD:-}
     env_file:
       - path: .env
         required: false
@@ -252,6 +260,10 @@ services:
       - GRPC_AUTH_TOKEN=${GRPC_AUTH_TOKEN:-}
       - GRPC_BUILDING_TOKENS=${GRPC_BUILDING_TOKENS:-}
       - API_AUTH_TOKEN=${EXTERNAL_API_AUTH_TOKEN:-}
+      - AUTH_JWT_SECRET=${AUTH_JWT_SECRET:-}
+      - AUTH_TOKEN_TTL_S=${AUTH_TOKEN_TTL_S:-3600}
+      - AUTH_ADMIN_USERNAME=${AUTH_ADMIN_USERNAME:-admin}
+      - AUTH_ADMIN_PASSWORD=${AUTH_ADMIN_PASSWORD:-}
     env_file:
       - path: .env
         required: false
@@ -259,6 +271,42 @@ services:
       wan-grpc-bridge:
         aliases:
           - external.cloud.internal
+      external-network:
+    restart: unless-stopped
+
+  onsite-frontend:
+    image: ${IMAGE_NAME:-oyivolt-mbem}-onsite-frontend:${IMAGE_TAG:-latest}
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        APP_NAME: onsite
+    ports:
+      - "${ONSITE_FRONTEND_PORT:-3001}:80"
+    environment:
+      - API_UPSTREAM=http://onsite-fastapi:8000
+    depends_on:
+      onsite-fastapi:
+        condition: service_healthy
+    networks:
+      building-local:
+    restart: unless-stopped
+
+  frontend:
+    image: ${IMAGE_NAME:-oyivolt-mbem}-frontend:${IMAGE_TAG:-latest}
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        APP_NAME: central
+    ports:
+      - "${FRONTEND_PORT:-3000}:80"
+    environment:
+      - API_UPSTREAM=${FRONTEND_API_UPSTREAM:-http://external-service:8080}
+    depends_on:
+      external-service:
+        condition: service_healthy
+    networks:
       external-network:
     restart: unless-stopped
 

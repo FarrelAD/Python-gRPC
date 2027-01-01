@@ -1,10 +1,20 @@
 # Place 2 (Outside Network) Reverse Proxy:
-#   1. Public HTTPS REST / SSE API for Web & Mobile clients
+#   1. Public HTTPS PWA Frontend (/*) + REST / SSE API (/api/*, /health/*)
 #   2. gRPC-over-TLS (h2c backend) for Place 1 -> Place 2 WAN telemetry push
 
 {$DOMAIN:localhost} {
-	reverse_proxy external-service:8080 {
-		flush_interval -1
+	handle /api/* {
+		reverse_proxy external-service:8080 {
+			flush_interval -1
+		}
+	}
+
+	handle /health/* {
+		reverse_proxy external-service:8080
+	}
+
+	handle {
+		reverse_proxy frontend:80
 	}
 }
 

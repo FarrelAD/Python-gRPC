@@ -7,7 +7,7 @@ from datetime import datetime
 from sqlalchemy import DateTime, Index
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
-from oyivolt_mbem.core.storage.models import TelemetryReadingMixin
+from oyivolt_mbem.core.storage.models import TelemetryReadingMixin, UserAccountMixin
 
 
 class OnsiteBase(DeclarativeBase):
@@ -31,3 +31,9 @@ class OnsiteTelemetryReadingModel(TelemetryReadingMixin, OnsiteBase):
     synced_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True, default=None
     )
+
+
+class OnsiteUserCacheModel(UserAccountMixin, OnsiteBase):
+    """Place 1 locally cached user snapshot synced from Place 2 for offline-resilient login."""
+
+    __tablename__ = "users_cache"

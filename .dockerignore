@@ -54,3 +54,9 @@ htmlcov/
 # OS files
 .DS_Store
 Thumbs.db
+
+# Frontend (built by its own Dockerfile)
+frontend/**/node_modules/
+frontend/**/build/
+frontend/**/.react-router/
+frontend/**/dev-dist/

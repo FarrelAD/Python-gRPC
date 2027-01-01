@@ -15,20 +15,29 @@ from fastapi.middleware.cors import CORSMiddleware
 from grpc_health.v1 import health, health_pb2, health_pb2_grpc
 
 from oyivolt_mbem.apps.external_service.config import ExternalSettings, settings
+from oyivolt_mbem.apps.external_service.models import ExternalUserModel
 from oyivolt_mbem.apps.external_service.repository import ExternalPostgresRepository
 from oyivolt_mbem.apps.external_service.routers import (
     buildings_router,
     devices_router,
     health_router,
+    make_admin_routers,
     telemetry_router,
 )
 from oyivolt_mbem.core.common.auth import make_api_auth_dependency
+from oyivolt_mbem.core.common.auth_router import make_auth_router
 from oyivolt_mbem.core.common.config import DEFAULT_GRPC_CHANNEL_OPTIONS
 from oyivolt_mbem.core.common.interceptors import (
     ServerAuthInterceptor,
     ServerLoggingAndRecoveryInterceptor,
 )
 from oyivolt_mbem.core.common.servicer import DeviceTelemetryServicer
+from oyivolt_mbem.core.common.user_store import (
+    InMemoryUserStore,
+    SqlAlchemyUserStore,
+    UserStore,
+    bootstrap_admin_user,
+)
 from oyivolt_mbem.core.storage import (
     InMemoryTelemetryRepository,
     TelemetryRepository,
@@ -48,6 +57,16 @@ def create_app(app_settings: ExternalSettings | None = None) -> FastAPI:
             ExternalPostgresRepository(cfg.database_url)
             if cfg.database_url
             else InMemoryTelemetryRepository()
+        )
+        user_store: UserStore = (
+            SqlAlchemyUserStore(cfg.database_url, ExternalUserModel)
+            if cfg.database_url
+            else InMemoryUserStore()
+        )
+        await bootstrap_admin_user(
+            user_store,
+            username=cfg.auth_admin_username,
+            password=cfg.auth_admin_password,
         )
         servicer = DeviceTelemetryServicer(repository=repo)
 
@@ -77,6 +96,12 @@ def create_app(app_settings: ExternalSettings | None = None) -> FastAPI:
         )
 
         fastapi_app.state.repo = repo
+        fastapi_app.state.user_store = user_store
+        fastapi_app.state.jwt_secret = cfg.auth_jwt_secret
+        fastapi_app.state.api_auth_token = cfg.api_auth_token
+        fastapi_app.state.auth_token_ttl_s = cfg.auth_token_ttl_s
+        fastapi_app.state.internal_sync_token = cfg.grpc_auth_token
+        fastapi_app.state.building_sync_tokens = cfg.grpc_building_tokens
         fastapi_app.state.servicer = servicer
         fastapi_app.state.grpc_server = grpc_server
         fastapi_app.state.grpc_port = bound_port
@@ -93,6 +118,7 @@ def create_app(app_settings: ExternalSettings | None = None) -> FastAPI:
                 service_name, health_pb2.HealthCheckResponse.NOT_SERVING
             )
             await grpc_server.stop(grace=5.0)
+            await user_store.close()
             await repo.close()
             logger.info("Embedded gRPC Server stopped.")
 
@@ -112,8 +138,17 @@ def create_app(app_settings: ExternalSettings | None = None) -> FastAPI:
         allow_methods=["*"],
         allow_headers=["*"],
     )
-    auth_deps = [Depends(make_api_auth_dependency(cfg.api_auth_token))]
+    auth_dep = make_api_auth_dependency(
+        cfg.api_auth_token,
+        jwt_secret=cfg.auth_jwt_secret,
+        site="place2",
+    )
+    auth_deps = [Depends(auth_dep)]
+    admin_router, internal_router = make_admin_routers(auth_dep)
     fastapi_app.include_router(health_router)
+    fastapi_app.include_router(make_auth_router(auth_dep=auth_dep, site="place2"))
+    fastapi_app.include_router(admin_router)
+    fastapi_app.include_router(internal_router)
     fastapi_app.include_router(buildings_router, dependencies=auth_deps)
     fastapi_app.include_router(devices_router, dependencies=auth_deps)
     fastapi_app.include_router(telemetry_router, dependencies=auth_deps)

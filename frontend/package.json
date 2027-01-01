@@ -1,0 +1,12 @@
+{
+  "name": "oyivolt-mbem-frontend",
+  "private": true,
+  "scripts": {
+    "dev:onsite": "pnpm --filter @oyivolt/onsite dev",
+    "dev:central": "pnpm --filter @oyivolt/central dev",
+    "build": "pnpm --filter @oyivolt/onsite build && pnpm --filter @oyivolt/central build",
+    "build:onsite": "pnpm --filter @oyivolt/onsite build",
+    "build:central": "pnpm --filter @oyivolt/central build",
+    "typecheck": "pnpm --filter @oyivolt/onsite typecheck && pnpm --filter @oyivolt/central typecheck"
+  }
+}
