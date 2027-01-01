@@ -1,4 +1,4 @@
-"""Unit & in-process tests for Place 1 (onsite_fastapi) and Place 2 (external_service)."""
+"""Unit & in-process tests for Site (site_service) and Central (central_service)."""
 
 from __future__ import annotations
 
@@ -7,27 +7,27 @@ import asyncio
 import httpx
 import pytest
 
-from oyivolt_mbem.apps.external_service.app import create_app as create_external_app
-from oyivolt_mbem.apps.external_service.config import ExternalSettings
-from oyivolt_mbem.apps.onsite_fastapi.app import create_app as create_onsite_app
-from oyivolt_mbem.apps.onsite_fastapi.config import OnsiteSettings
-from oyivolt_mbem.apps.onsite_fastapi.grpc_forwarder import GrpcOutboundForwarder
+from oyivolt_mbem.apps.central_service.app import create_app as create_central_app
+from oyivolt_mbem.apps.central_service.config import CentralSettings
+from oyivolt_mbem.apps.site_service.app import create_app as create_site_app
+from oyivolt_mbem.apps.site_service.config import SiteSettings
+from oyivolt_mbem.apps.site_service.sync.grpc_forwarder import GrpcOutboundForwarder
 
 
 @pytest.mark.asyncio
 async def test_two_site_onsite_to_external_grpc_push() -> None:
     """Verify Place 1 persists locally and pushes outbound via gRPC to Place 2."""
-    ext_app = create_external_app(
-        ExternalSettings(_env_file=None, grpc_bind_host="127.0.0.1", grpc_port=0)
+    ext_app = create_central_app(
+        CentralSettings(_env_file=None, grpc_bind_host="127.0.0.1", grpc_port=0)
     )
     async with ext_app.router.lifespan_context(ext_app):
         grpc_port: int = ext_app.state.grpc_port
         assert grpc_port > 0
 
-        onsite_app = create_onsite_app(
-            OnsiteSettings(
+        onsite_app = create_site_app(
+            SiteSettings(
                 _env_file=None,
-                external_grpc_target=f"127.0.0.1:{grpc_port}",
+                central_grpc_target=f"127.0.0.1:{grpc_port}",
                 mqtt_broker_host=None,
             )
         )
@@ -94,15 +94,15 @@ async def test_two_site_onsite_to_external_grpc_push() -> None:
 @pytest.mark.asyncio
 async def test_external_service_live_pubsub_from_grpc_push() -> None:
     """Verify Place 2 Pub/Sub hub receives readings pushed over gRPC from Place 1."""
-    ext_app = create_external_app(
-        ExternalSettings(_env_file=None, grpc_bind_host="127.0.0.1", grpc_port=0)
+    ext_app = create_central_app(
+        CentralSettings(_env_file=None, grpc_bind_host="127.0.0.1", grpc_port=0)
     )
     async with ext_app.router.lifespan_context(ext_app):
         grpc_port: int = ext_app.state.grpc_port
-        onsite_app = create_onsite_app(
-            OnsiteSettings(
+        onsite_app = create_site_app(
+            SiteSettings(
                 _env_file=None,
-                external_grpc_target=f"127.0.0.1:{grpc_port}",
+                central_grpc_target=f"127.0.0.1:{grpc_port}",
                 mqtt_broker_host=None,
             )
         )
@@ -144,9 +144,7 @@ async def test_onsite_local_pubsub_and_tls_forwarder_config() -> None:
     channel = forwarder._create_channel()
     await channel.close()
 
-    onsite_app = create_onsite_app(
-        OnsiteSettings(_env_file=None, mqtt_broker_host=None)
-    )
+    onsite_app = create_site_app(SiteSettings(_env_file=None, mqtt_broker_host=None))
     async with onsite_app.router.lifespan_context(onsite_app):
         onsite_client = httpx.AsyncClient(
             transport=httpx.ASGITransport(app=onsite_app),
@@ -181,15 +179,15 @@ async def test_onsite_local_pubsub_and_tls_forwarder_config() -> None:
 @pytest.mark.asyncio
 async def test_client_devices_latest_pagination_and_summary_endpoints() -> None:
     """Verify /api/devices, /api/devices/{id}/latest, time-range, pagination, and /summary."""
-    ext_app = create_external_app(
-        ExternalSettings(_env_file=None, grpc_bind_host="127.0.0.1", grpc_port=0)
+    ext_app = create_central_app(
+        CentralSettings(_env_file=None, grpc_bind_host="127.0.0.1", grpc_port=0)
     )
     async with ext_app.router.lifespan_context(ext_app):
         grpc_port: int = ext_app.state.grpc_port
-        onsite_app = create_onsite_app(
-            OnsiteSettings(
+        onsite_app = create_site_app(
+            SiteSettings(
                 _env_file=None,
-                external_grpc_target=f"127.0.0.1:{grpc_port}",
+                central_grpc_target=f"127.0.0.1:{grpc_port}",
                 mqtt_broker_host=None,
             )
         )
@@ -290,18 +288,18 @@ async def test_client_devices_latest_pagination_and_summary_endpoints() -> None:
 @pytest.mark.asyncio
 async def test_health_probes_production_behavior() -> None:
     """Verify Cache-Control: no-store, 503 on shutdown/DB fail, and 200 degraded on WAN loss."""
-    ext_app = create_external_app(
-        ExternalSettings(_env_file=None, grpc_bind_host="127.0.0.1", grpc_port=0)
+    ext_app = create_central_app(
+        CentralSettings(_env_file=None, grpc_bind_host="127.0.0.1", grpc_port=0)
     )
     async with ext_app.router.lifespan_context(ext_app):
         ext_client = httpx.AsyncClient(
             transport=httpx.ASGITransport(app=ext_app),
             base_url="http://external.test",
         )
-        onsite_app = create_onsite_app(
-            OnsiteSettings(
+        onsite_app = create_site_app(
+            SiteSettings(
                 _env_file=None,
-                external_grpc_target="127.0.0.1:59999",
+                central_grpc_target="127.0.0.1:59999",
                 mqtt_broker_host=None,
             )
         )
@@ -343,8 +341,8 @@ async def test_forwarder_tenacity_retry_and_outbox_recovery() -> None:
     from oyivolt_mbem.core.storage import InMemoryTelemetryRepository
     from oyivolt_mbem.proto import pzem_004t_pb2
 
-    ext_app = create_external_app(
-        ExternalSettings(_env_file=None, grpc_bind_host="127.0.0.1", grpc_port=0)
+    ext_app = create_central_app(
+        CentralSettings(_env_file=None, grpc_bind_host="127.0.0.1", grpc_port=0)
     )
     async with ext_app.router.lifespan_context(ext_app):
         grpc_port: int = ext_app.state.grpc_port
@@ -396,8 +394,8 @@ async def test_grpc_and_rest_authentication() -> None:
 
     from oyivolt_mbem.proto import pzem_004t_pb2, pzem_004t_pb2_grpc
 
-    ext_app = create_external_app(
-        ExternalSettings(
+    ext_app = create_central_app(
+        CentralSettings(
             _env_file=None,
             grpc_bind_host="127.0.0.1",
             grpc_port=0,
@@ -416,24 +414,27 @@ async def test_grpc_and_rest_authentication() -> None:
         unauth_stub = pzem_004t_pb2_grpc.DeviceTelemetryStub(unauth_ch)
         try:
             with pytest.raises(grpc.aio.AioRpcError) as exc_info:
-                await unauth_stub.ReportReading(
-                    pzem_004t_pb2.ReadingReport(
+
+                async def _unauth_stream():
+                    yield pzem_004t_pb2.ReadingReport(
                         device_id="ROGUE-01",
                         voltage=230.0,
                         frequency=50.0,
                         power_factor=1.0,
                     )
-                )
+
+                async for _ in unauth_stub.StreamTelemetry(_unauth_stream()):
+                    pass
             assert exc_info.value.code() == grpc.StatusCode.UNAUTHENTICATED
         finally:
             await unauth_ch.close()
 
         # 2. Authorized Place 1 forwarder with matching token succeeds
-        onsite_app = create_onsite_app(
-            OnsiteSettings(
+        onsite_app = create_site_app(
+            SiteSettings(
                 _env_file=None,
-                external_grpc_target=f"127.0.0.1:{grpc_port}",
-                external_grpc_auth_token="secret-grpc-token",
+                central_grpc_target=f"127.0.0.1:{grpc_port}",
+                central_grpc_auth_token="secret-grpc-token",
                 mqtt_broker_host=None,
             )
         )
@@ -493,8 +494,8 @@ async def test_grpc_and_rest_authentication() -> None:
 @pytest.mark.asyncio
 async def test_multi_building_aggregation_and_per_building_tokens() -> None:
     """Verify 2 buildings with distinct tokens stream into 1 central platform."""
-    ext_app = create_external_app(
-        ExternalSettings(
+    ext_app = create_central_app(
+        CentralSettings(
             _env_file=None,
             grpc_bind_host="127.0.0.1",
             grpc_port=0,
@@ -507,30 +508,30 @@ async def test_multi_building_aggregation_and_per_building_tokens() -> None:
     async with ext_app.router.lifespan_context(ext_app):
         grpc_port: int = ext_app.state.grpc_port
 
-        bldg_hq = create_onsite_app(
-            OnsiteSettings(
+        bldg_hq = create_site_app(
+            SiteSettings(
                 _env_file=None,
                 building_id="BLDG-HQ",
-                external_grpc_target=f"127.0.0.1:{grpc_port}",
-                external_grpc_auth_token="token-hq",
+                central_grpc_target=f"127.0.0.1:{grpc_port}",
+                central_grpc_auth_token="token-hq",
                 mqtt_broker_host=None,
             )
         )
-        bldg_plant = create_onsite_app(
-            OnsiteSettings(
+        bldg_plant = create_site_app(
+            SiteSettings(
                 _env_file=None,
                 building_id="BLDG-PLANT",
-                external_grpc_target=f"127.0.0.1:{grpc_port}",
-                external_grpc_auth_token="token-plant",
+                central_grpc_target=f"127.0.0.1:{grpc_port}",
+                central_grpc_auth_token="token-plant",
                 mqtt_broker_host=None,
             )
         )
-        bldg_bad = create_onsite_app(
-            OnsiteSettings(
+        bldg_bad = create_site_app(
+            SiteSettings(
                 _env_file=None,
                 building_id="BLDG-HQ",
-                external_grpc_target=f"127.0.0.1:{grpc_port}",
-                external_grpc_auth_token="wrong-token",
+                central_grpc_target=f"127.0.0.1:{grpc_port}",
+                central_grpc_auth_token="wrong-token",
                 mqtt_broker_host=None,
             )
         )
@@ -626,16 +627,16 @@ async def test_multi_building_aggregation_and_per_building_tokens() -> None:
 @pytest.mark.asyncio
 async def test_downlink_building_control_command_and_ack() -> None:
     """Verify Place 2 can dispatch downlink commands to a connected building over gRPC."""
-    ext_app = create_external_app(
-        ExternalSettings(_env_file=None, grpc_bind_host="127.0.0.1", grpc_port=0)
+    ext_app = create_central_app(
+        CentralSettings(_env_file=None, grpc_bind_host="127.0.0.1", grpc_port=0)
     )
     async with ext_app.router.lifespan_context(ext_app):
         grpc_port: int = ext_app.state.grpc_port
-        onsite_app = create_onsite_app(
-            OnsiteSettings(
+        onsite_app = create_site_app(
+            SiteSettings(
                 _env_file=None,
                 building_id="BLDG-CTRL",
-                external_grpc_target=f"127.0.0.1:{grpc_port}",
+                central_grpc_target=f"127.0.0.1:{grpc_port}",
                 mqtt_broker_host=None,
             )
         )

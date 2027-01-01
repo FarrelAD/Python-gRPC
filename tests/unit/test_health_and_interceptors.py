@@ -88,7 +88,7 @@ async def test_health_check_unknown_service_returns_not_found(
     assert ctx.value.code() == grpc.StatusCode.NOT_FOUND
 
 
-async def test_unary_call_with_client_and_server_interceptors(
+async def test_streaming_call_with_client_and_server_interceptors(
     health_and_interceptors_env: tuple[
         DeviceTelemetryServicer,
         pzem_004t_pb2_grpc.DeviceTelemetryStub,
@@ -98,9 +98,18 @@ async def test_unary_call_with_client_and_server_interceptors(
 ) -> None:
     servicer, stub, _, _ = health_and_interceptors_env
     device = PZEM004TDevice(seed=99)
-    ack = await stub.ReportReading(device.read())
-    assert ack.success is True
+
+    async def _reports():
+        yield device.read()
+
+    acks = [ack async for ack in stub.StreamTelemetry(_reports())]
+    assert len(acks) == 1
+    assert acks[0].success is True
     assert len(servicer.readings) == 1
+
+    summary = await stub.ReportReadings(_reports())
+    assert summary.received == 1
+    assert len(servicer.readings) == 2
 
 
 def test_mqtt_consumer_status_tracking() -> None:
@@ -122,13 +131,13 @@ def test_mqtt_consumer_status_tracking() -> None:
 async def test_server_interceptor_recovers_unexpected_exception() -> None:
     class FailingServicer(DeviceTelemetryServicer):
         @override
-        async def ReportReading(
+        async def ReportReadings(
             self,
-            request: pzem_004t_pb2.ReadingReport,
+            request_iterator: grpc.aio.AsyncIterable[pzem_004t_pb2.ReadingReport],
             context: grpc.aio.ServicerContext[
-                pzem_004t_pb2.ReadingReport, pzem_004t_pb2.Ack
+                pzem_004t_pb2.ReadingReport, pzem_004t_pb2.BatchSummary
             ],
-        ) -> pzem_004t_pb2.Ack:
+        ) -> pzem_004t_pb2.BatchSummary:
             raise RuntimeError("boom")
 
     server = grpc.aio.server(interceptors=[ServerLoggingAndRecoveryInterceptor()])
@@ -138,8 +147,12 @@ async def test_server_interceptor_recovers_unexpected_exception() -> None:
     channel = grpc.aio.insecure_channel(f"127.0.0.1:{port}")
     stub = pzem_004t_pb2_grpc.DeviceTelemetryStub(channel)
     try:
+
+        async def _reports():
+            yield PZEM004TDevice(seed=1).read()
+
         with pytest.raises(grpc.aio.AioRpcError) as exc_info:
-            await stub.ReportReading(PZEM004TDevice(seed=1).read())
+            await stub.ReportReadings(_reports())
         assert exc_info.value.code() == grpc.StatusCode.INTERNAL
     finally:
         await channel.close()

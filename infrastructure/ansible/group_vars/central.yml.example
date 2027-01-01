@@ -1,0 +1,17 @@
+# Central (HQ / Multi-Building Platform) variables. Copy to `central.yml` (gitignored).
+domain: api.example.com
+grpc_domain: grpc.example.com
+
+central_postgres_user: telemetry
+central_postgres_password: change-me-strong-central-password
+central_postgres_db: telemetry
+
+# UFW firewall ports for Central (SSH, HTTPS + gRPC-over-TLS via Caddy)
+open_ports:
+  - "22/tcp"
+  - "80/tcp"
+  - "443/tcp"
+
+# Shared service-to-service gRPC token (must match site.yml) + client API token
+grpc_auth_token: change-me-strong-grpc-token
+central_api_auth_token: change-me-strong-api-token

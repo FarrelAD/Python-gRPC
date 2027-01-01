@@ -22,8 +22,8 @@ export function CentralShell({ children }: { children: ReactNode }) {
   return (
     <AppShell
       brandTitle="OyiVolt Central"
-      brandSubtitle="Place 2 • Data Center"
-      footerText="OyiVolt MBEM — Place 2 Central Data Center Platform"
+      brandSubtitle="Central • HQ / Data Center"
+      footerText="OyiVolt MBEM — Central Multi-Building Platform"
       navItems={navItems}
     >
       {children}

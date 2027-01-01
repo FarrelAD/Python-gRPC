@@ -1,4 +1,4 @@
-# Shared defaults across Place 1 (onsite) and Place 2 (external).
+# Shared defaults across Site and Central.
 # Copy to `all.yml` (gitignored) and customize.
 deploy_path: /opt/oyivolt-mbem
 image_name: ghcr.io/oyivolt/oyivolt-mbem

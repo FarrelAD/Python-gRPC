@@ -91,7 +91,7 @@ class Base(DeclarativeBase):
 
 
 class UserAccountMixin:
-    """Shared user account columns for Place 2 users and Place 1 cached users."""
+    """Shared user account columns for Central users and Site cached users."""
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     username: Mapped[str] = mapped_column(

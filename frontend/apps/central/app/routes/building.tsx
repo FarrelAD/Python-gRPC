@@ -612,7 +612,7 @@ export default function BuildingDetailPage() {
                         onChange={(e) => setIntervalSeconds(e.target.value)}
                       />
                       <FieldDescription>
-                        Configures the Place 1 polling / reporting interval.
+                        Configures the Site polling / reporting interval.
                       </FieldDescription>
                     </Field>
                   ) : (

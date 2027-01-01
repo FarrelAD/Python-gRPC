@@ -28,7 +28,7 @@ export default defineConfig({
   plugins: [
     tailwindcss(),
     reactRouter(),
-    ...(useMockApi ? [mockApiPlugin({ site: "place2" })] : []),
+    ...(useMockApi ? [mockApiPlugin({ site: "central" })] : []),
     VitePWA({
       registerType: "autoUpdate",
       outDir: "build/client",

@@ -229,8 +229,8 @@ export default function AdminUsersPage() {
           User Management
         </h1>
         <p className="text-sm text-muted-foreground">
-          Manage accounts synced to Place 1 building sites over REST. Building
-          Managers and Operators are restricted to Place 1 local portals.
+          Manage accounts synced to Site building portals over REST. Building
+          Managers and Operators are restricted to Site local portals.
         </p>
       </div>
 
@@ -301,13 +301,13 @@ export default function AdminUsersPage() {
                   <SelectContent>
                     <SelectGroup>
                       <SelectItem value="operator">
-                        Operator (Place 1 all/assigned buildings)
+                        Operator (Site all/assigned buildings)
                       </SelectItem>
                       <SelectItem value="building_manager">
-                        Building Manager (Place 1 assigned building only)
+                        Building Manager (Site assigned building only)
                       </SelectItem>
                       <SelectItem value="company_manager">
-                        Company Manager (Place 1 &amp; Place 2)
+                        Company Manager (Site &amp; Central)
                       </SelectItem>
                       <SelectItem value="admin">Admin (Full system)</SelectItem>
                     </SelectGroup>

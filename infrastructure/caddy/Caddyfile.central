@@ -1,0 +1,23 @@
+# Central (HQ / Multi-Building Platform) Reverse Proxy:
+#   1. Public HTTPS PWA Frontend (/*) + REST / SSE API (/api/*, /health/*)
+#   2. gRPC-over-TLS (h2c backend) for Site -> Central WAN telemetry push
+
+{$DOMAIN:localhost} {
+	handle /api/* {
+		reverse_proxy central-service:8080 {
+			flush_interval -1
+		}
+	}
+
+	handle /health/* {
+		reverse_proxy central-service:8080
+	}
+
+	handle {
+		reverse_proxy central-frontend:80
+	}
+}
+
+{$GRPC_DOMAIN:grpc.localhost} {
+	reverse_proxy h2c://central-service:50051
+}

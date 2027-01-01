@@ -112,18 +112,16 @@ async def test_embedded_mqtt_collector_to_grpc_streaming(
             await asyncio.sleep(0.01)
         assert mqtt_consumer.is_connected is True
 
-        # 2. Open gRPC live subscriber stream (simulating REST Gateway / dashboard)
-        received_over_grpc: list[pzem_004t_pb2.ReadingReport] = []
+        # 2. Open servicer live subscriber stream (simulating SSE / dashboard)
+        received_over_pubsub: list[pzem_004t_pb2.ReadingReport] = []
 
-        async def _grpc_subscriber() -> None:
-            call = stub.Subscribe(pzem_004t_pb2.SubscribeRequest(device_id="*"))
-            async for reading in call:
-                received_over_grpc.append(reading)
-                if len(received_over_grpc) == 2:
-                    call.cancel()
+        async def _pubsub_subscriber() -> None:
+            async for reading in servicer.subscribe("*"):
+                received_over_pubsub.append(reading)
+                if len(received_over_pubsub) == 2:
                     break
 
-        subscriber_task = asyncio.create_task(_grpc_subscriber())
+        subscriber_task = asyncio.create_task(_pubsub_subscriber())
         await asyncio.sleep(0.05)
 
         # 3. Run simulated ESP32 sensor node publishing over MQTT
@@ -146,11 +144,11 @@ async def test_embedded_mqtt_collector_to_grpc_streaming(
     assert len(servicer.readings) == 2
     assert servicer.readings[0].device_id == "ESP32-EMBEDDED-01"
 
-    # 5. Assert readings were streamed over gRPC in real time to the subscriber
-    assert len(received_over_grpc) == 2
-    assert received_over_grpc[0].device_id == "ESP32-EMBEDDED-01"
-    assert received_over_grpc[0].voltage > 0.0
-    assert received_over_grpc[1].voltage > 0.0
+    # 5. Assert readings were streamed in real time to the subscriber
+    assert len(received_over_pubsub) == 2
+    assert received_over_pubsub[0].device_id == "ESP32-EMBEDDED-01"
+    assert received_over_pubsub[0].voltage > 0.0
+    assert received_over_pubsub[1].voltage > 0.0
 
 
 async def test_mqtt_consumer_retries_until_connected() -> None:

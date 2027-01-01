@@ -12,7 +12,7 @@ export const handleHealthRoutes: MockRouteHandler = (ctx) => {
     sendJson(ctx.res, 200, {
       status: "ready",
       checks:
-        ctx.site === "place1"
+        ctx.site === "site"
           ? {
               database: "ok",
               mqtt: "connected",

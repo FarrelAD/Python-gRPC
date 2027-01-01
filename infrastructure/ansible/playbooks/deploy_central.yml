@@ -1,0 +1,20 @@
+---
+- name: Deploy Central (HQ / Multi-Building Platform) stack
+  hosts: central
+  become: false
+
+  vars:
+    repo_root: "{{ playbook_dir }}/../../.."
+    site_profile: central
+    site_caddyfile: infrastructure/caddy/Caddyfile.central
+    site_env_template: env.central.j2
+    site_health_url: http://127.0.0.1:8080/health/ready
+    site_services:
+      - central-postgres
+      - central-migrate
+      - central-service
+      - central-frontend
+      - central-caddy
+
+  roles:
+    - compose_site

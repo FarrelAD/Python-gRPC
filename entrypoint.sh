@@ -7,39 +7,39 @@ set -e
 # ==============================================================================
 
 show_help() {
-    echo "Python gRPC & MQTT IoT 2-Site Container"
+    echo "Python gRPC & MQTT IoT Site/Central Container"
     echo ""
     echo "Usage: docker run <image> [service_name|command] [args...]"
     echo ""
     echo "Available Services:"
-    echo "  onsite           Run Place 1 On-Site FastAPI (MQTT + PostgreSQL + gRPC Push)"
-    echo "  external         Run Place 2 External FastAPI + gRPC Server"
+    echo "  site             Run Site Service (MQTT + PostgreSQL + gRPC Push)"
+    echo "  central          Run Central Service (FastAPI + gRPC Server)"
     echo "  sensor-node      Run simulated MQTT sensor node (ESP32 PZEM-004T)"
-    echo "  migrate-onsite   Run Place 1 Alembic migrations (alembic.onsite.ini)"
-    echo "  migrate-external Run Place 2 Alembic migrations (alembic.external.ini)"
+    echo "  migrate-site     Run Site Alembic migrations (alembic.site.ini)"
+    echo "  migrate-central  Run Central Alembic migrations (alembic.central.ini)"
     echo "  help             Show this help message"
 }
 
 case "$1" in
-    onsite|onsite-fastapi)
+    site|site-service)
         shift
-        exec python -m oyivolt_mbem.apps.onsite_fastapi "$@"
+        exec python -m oyivolt_mbem.apps.site_service "$@"
         ;;
-    external|external-service)
+    central|central-service)
         shift
-        exec python -m oyivolt_mbem.apps.external_service "$@"
+        exec python -m oyivolt_mbem.apps.central_service "$@"
         ;;
     sensor-node|mqtt-sensor-node)
         shift
         exec python -m oyivolt_mbem.apps.mqtt_sensor_node "$@"
         ;;
-    migrate-onsite)
+    migrate-site)
         shift
-        exec python -m alembic -c alembic.onsite.ini upgrade head "$@"
+        exec python -m alembic -c alembic.site.ini upgrade head "$@"
         ;;
-    migrate-external)
+    migrate-central)
         shift
-        exec python -m alembic -c alembic.external.ini upgrade head "$@"
+        exec python -m alembic -c alembic.central.ini upgrade head "$@"
         ;;
     help|--help|-h)
         show_help

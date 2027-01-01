@@ -1,0 +1,21 @@
+---
+- name: Deploy Site (Building LAN) stack
+  hosts: site
+  become: false
+
+  vars:
+    repo_root: "{{ playbook_dir }}/../../.."
+    site_profile: site
+    site_caddyfile: infrastructure/caddy/Caddyfile.site
+    site_env_template: env.site.j2
+    site_health_url: http://127.0.0.1:8000/health/ready
+    site_services:
+      - mqtt-broker
+      - site-postgres
+      - site-migrate
+      - site-service
+      - site-frontend
+      - site-caddy
+
+  roles:
+    - compose_site

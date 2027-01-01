@@ -34,7 +34,7 @@ def _wait_for_http_ready(base_url: str, timeout_s: float = 60.0) -> httpx.Respon
 
 
 def test_compose_stack_end_to_end(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Boot compose.yaml (dev profile) and verify 2-site MQTT -> onsite-fastapi -> gRPC -> external-service."""
+    """Boot compose.yaml (dev profile) and verify Site MQTT -> site-service -> gRPC -> central-service."""
     monkeypatch.setenv("COMPOSE_PROFILES", "dev")
     with DockerCompose(
         ".",
@@ -42,21 +42,21 @@ def test_compose_stack_end_to_end(monkeypatch: pytest.MonkeyPatch) -> None:
         build=True,
         wait=False,
     ) as compose:
-        onsite_host = compose.get_service_host("onsite-fastapi", 8000)
-        onsite_port = compose.get_service_port("onsite-fastapi", 8000)
-        onsite_url = f"http://{onsite_host}:{onsite_port}"
+        site_host = compose.get_service_host("site-service", 8000)
+        site_port = compose.get_service_port("site-service", 8000)
+        site_url = f"http://{site_host}:{site_port}"
 
-        ext_host = compose.get_service_host("external-service", 8080)
-        ext_port = compose.get_service_port("external-service", 8080)
-        ext_url = f"http://{ext_host}:{ext_port}"
+        central_host = compose.get_service_host("central-service", 8080)
+        central_port = compose.get_service_port("central-service", 8080)
+        ext_url = f"http://{central_host}:{central_port}"
 
         ext_ready = _wait_for_http_ready(ext_url, timeout_s=60.0)
         assert ext_ready.status_code == 200
         assert ext_ready.json()["status"] == "ready"
 
-        # Verify external-service embedded gRPC health
-        grpc_host = compose.get_service_host("external-service", 50051)
-        grpc_port = compose.get_service_port("external-service", 50051)
+        # Verify central-service embedded gRPC health
+        grpc_host = compose.get_service_host("central-service", 50051)
+        grpc_port = compose.get_service_port("central-service", 50051)
         with grpc.insecure_channel(f"{grpc_host}:{grpc_port}") as ch:
             health_stub = cast(Any, health_pb2_grpc.HealthStub(ch))
             res = health_stub.Check(
@@ -64,7 +64,7 @@ def test_compose_stack_end_to_end(monkeypatch: pytest.MonkeyPatch) -> None:
             )
             assert res.status == health_pb2.HealthCheckResponse.SERVING
 
-        # Post reading to Place 1 (onsite-fastapi) and verify it persists & pushes to Place 2
+        # Post reading to Site (site-service) and verify it persists & pushes to Central
         reading = {
             "device_id": "TC-REST-01",
             "device_type": "PZEM-004T",
@@ -75,7 +75,7 @@ def test_compose_stack_end_to_end(monkeypatch: pytest.MonkeyPatch) -> None:
             "frequency": 50.0,
             "power_factor": 1.0,
         }
-        post_resp = httpx.post(f"{onsite_url}/api/telemetry", json=reading, timeout=5.0)
+        post_resp = httpx.post(f"{site_url}/api/telemetry", json=reading, timeout=5.0)
         assert post_resp.status_code == 200
         assert post_resp.json()["success"] is True
 
@@ -94,7 +94,7 @@ def test_compose_stack_end_to_end(monkeypatch: pytest.MonkeyPatch) -> None:
         assert len(ext_history) >= 1
         assert ext_history[0]["device_id"] == "TC-REST-01"
 
-        # Verify mqtt-sensor-node -> mosquitto -> onsite-fastapi -> gRPC -> external-service E2E
+        # Verify mqtt-sensor-node -> mosquitto -> site-service -> gRPC -> central-service E2E
         deadline = time.monotonic() + 20.0
         mqtt_history: list[dict[str, object]] = []
         while time.monotonic() < deadline:
@@ -110,16 +110,16 @@ def test_compose_stack_end_to_end(monkeypatch: pytest.MonkeyPatch) -> None:
         assert len(mqtt_history) >= 1
         assert mqtt_history[0]["device_id"] == "ESP32-PZEM-01"
 
-        onsite_ready = _wait_for_http_ready(onsite_url, timeout_s=60.0)
-        assert onsite_ready.status_code == 200
-        assert onsite_ready.json()["status"] == "ready"
+        site_ready = _wait_for_http_ready(site_url, timeout_s=60.0)
+        assert site_ready.status_code == 200
+        assert site_ready.json()["status"] == "ready"
 
         # Verify live SSE streaming on Place 2 triggered by Place 1 POST
         sse_reading = {**reading, "device_id": "E2E-SSE-01", "voltage": 234.5}
 
         def _post_sse_event() -> None:
             time.sleep(0.4)
-            httpx.post(f"{onsite_url}/api/telemetry", json=sse_reading, timeout=5.0)
+            httpx.post(f"{site_url}/api/telemetry", json=sse_reading, timeout=5.0)
 
         poster = threading.Thread(target=_post_sse_event, daemon=True)
         poster.start()

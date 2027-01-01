@@ -1,11 +1,9 @@
 """Shared gRPC servicer implementing the DeviceTelemetry service.
 
-Implements all five gRPC RPCs:
-  - ReportReading     : unary-unary           (single reading -> ack)
-  - ReportReadings    : client-streaming      (batch upload -> summary)
-  - Subscribe         : server-streaming      (live readings pushed out via async Pub/Sub)
-  - StreamTelemetry   : bidi-streaming        (continuous two-way exchange)
-  - GetReadings       : unary-unary           (query persisted history)
+Implements the three cross-site gRPC RPCs:
+  - ReportReadings    : client-streaming      (outbox batch upload -> summary)
+  - StreamTelemetry   : bidi-streaming        (live telemetry + per-reading ack)
+  - BuildingControl   : bidi-streaming        (downlink commands + command ack)
 """
 
 # pyrefly: ignore-errors[bad-override]
@@ -205,16 +203,6 @@ class DeviceTelemetryServicer(pzem_004t_pb2_grpc.DeviceTelemetryServicer):
             yield report
 
     @override
-    async def ReportReading(
-        self,
-        request: pzem_004t_pb2.ReadingReport,
-        context: grpc.aio.ServicerContext[
-            pzem_004t_pb2.ReadingReport, pzem_004t_pb2.Ack
-        ],
-    ) -> pzem_004t_pb2.Ack:
-        return await self.ingest_reading_async(request)
-
-    @override
     async def ReportReadings(
         self,
         request_iterator: grpc.aio.AsyncIterable[pzem_004t_pb2.ReadingReport],
@@ -252,18 +240,6 @@ class DeviceTelemetryServicer(pzem_004t_pb2_grpc.DeviceTelemetryServicer):
         return summary
 
     @override
-    async def Subscribe(
-        self,
-        request: pzem_004t_pb2.SubscribeRequest,
-        context: grpc.aio.ServicerContext[
-            pzem_004t_pb2.SubscribeRequest, pzem_004t_pb2.ReadingReport
-        ],
-    ) -> AsyncIterator[pzem_004t_pb2.ReadingReport]:
-        building_id = request.building_id or None
-        async for report in self.subscribe(request.device_id, building_id=building_id):
-            yield report
-
-    @override
     async def StreamTelemetry(
         self,
         request_iterator: grpc.aio.AsyncIterable[pzem_004t_pb2.ReadingReport],
@@ -286,24 +262,6 @@ class DeviceTelemetryServicer(pzem_004t_pb2_grpc.DeviceTelemetryServicer):
                 )
                 if self._active_building_streams[b_id] == 0:
                     self._active_building_streams.pop(b_id, None)
-
-    @override
-    async def GetReadings(
-        self,
-        request: pzem_004t_pb2.GetReadingsRequest,
-        context: grpc.aio.ServicerContext[
-            pzem_004t_pb2.GetReadingsRequest, pzem_004t_pb2.GetReadingsResponse
-        ],
-    ) -> pzem_004t_pb2.GetReadingsResponse:
-        limit = request.limit if request.limit > 0 else 50
-        device_id = request.device_id or None
-        building_id = request.building_id or None
-        readings = await self._repository.list_readings(
-            device_id=device_id,
-            limit=limit,
-            building_id=building_id,
-        )
-        return pzem_004t_pb2.GetReadingsResponse(readings=readings)
 
     @override
     async def BuildingControl(

@@ -36,7 +36,6 @@ async def test_real_mosquitto_broker_to_grpc_streaming() -> None:
         await server.start()
 
         channel = grpc.aio.insecure_channel(f"127.0.0.1:{grpc_port}")
-        stub = pzem_004t_pb2_grpc.DeviceTelemetryStub(channel)
 
         status_events: list[bool] = []
         mqtt_consumer = AsyncMQTTConsumer(
@@ -58,11 +57,9 @@ async def test_real_mosquitto_broker_to_grpc_streaming() -> None:
             received: list[pzem_004t_pb2.ReadingReport] = []
 
             async def _subscribe() -> None:
-                call = stub.Subscribe(pzem_004t_pb2.SubscribeRequest(device_id="*"))
-                async for reading in call:
+                async for reading in servicer.subscribe("*"):
                     received.append(reading)
                     if len(received) == 2:
-                        call.cancel()
                         break
 
             sub_task = asyncio.create_task(_subscribe())

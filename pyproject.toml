@@ -1,7 +1,7 @@
 [project]
 name = "oyivolt-mbem"
 version = "0.1.0"
-description = "Multi-building electrical energy monitoring & telemetry lab using Python gRPC (HTTP/2), FastAPI, PostgreSQL, MQTT, and ESP32 + PZEM-004T edge nodes."
+description = "Multi-building electrical energy monitoring & telemetry lab using Python gRPC (HTTP/2), FastAPI, PostgreSQL, MQTT, and ESP32 + PZEM-004T sensor nodes."
 authors = [
     {name = "Farrel Augusta Dinata",email = "farrel.apeiron@gmail.com"}
 ]
@@ -21,6 +21,7 @@ classifiers = [
 dependencies = [
     "pydantic (>=2.14.4,<3.0.0)",
     "pydantic-settings (>=2.0,<3.0)",
+    "pyjwt (>=2.10,<3.0)",
 ]
 
 [project.urls]
@@ -30,9 +31,10 @@ Documentation = "https://github.com/OyiVolt/multi-building-energy-grpc/blob/main
 Issues = "https://github.com/OyiVolt/multi-building-energy-grpc/issues"
 
 [project.optional-dependencies]
-onsite = [
+site = [
     "fastapi (>=0.141.1,<0.142.0)",
     "uvicorn (>=0.52.4,<0.53.0)",
+    "httpx (>=0.28.1,<0.29.0)",
     "grpcio (>=1.86.1,<2.0.0)",
     "protobuf (>=7.37.1,<8.0.0)",
     "paho-mqtt (>=2.2.0,<3.0.0)",
@@ -40,8 +42,11 @@ onsite = [
     "psycopg[binary] (>=3.2,<4.0)",
     "alembic (>=1.14,<2.0)",
     "tenacity (>=9.0,<10.0)",
+    "apscheduler (>=3.10,<4.0)",
+    "slowapi (>=0.1.9,<0.2.0)",
+    "asgi-correlation-id (>=4.3,<5.0)",
 ]
-external = [
+central = [
     "fastapi (>=0.141.1,<0.142.0)",
     "uvicorn (>=0.52.4,<0.53.0)",
     "grpcio (>=1.86.1,<2.0.0)",
@@ -51,6 +56,8 @@ external = [
     "psycopg[binary] (>=3.2,<4.0)",
     "alembic (>=1.14,<2.0)",
     "tenacity (>=9.0,<10.0)",
+    "slowapi (>=0.1.9,<0.2.0)",
+    "asgi-correlation-id (>=4.3,<5.0)",
 ]
 sensor = [
     "paho-mqtt (>=2.2.0,<3.0.0)",
@@ -58,15 +65,15 @@ sensor = [
 ]
 
 [project.scripts]
-oyivolt-onsite = "oyivolt_mbem.apps.onsite_fastapi.app:main"
-oyivolt-external = "oyivolt_mbem.apps.external_service.app:main"
+oyivolt-site = "oyivolt_mbem.apps.site_service.app:main"
+oyivolt-central = "oyivolt_mbem.apps.central_service.app:main"
 oyivolt-sensor = "oyivolt_mbem.apps.mqtt_sensor_node.app:main"
 
 [tool.poetry]
 packages = [{include = "oyivolt_mbem", from = "src"}]
 
 [tool.fastapi]
-entrypoint = "oyivolt_mbem.apps.onsite_fastapi.app:app"
+entrypoint = "oyivolt_mbem.apps.site_service.app:app"
 
 [tool.pyrefly]
 preset = "strict"

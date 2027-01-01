@@ -2,7 +2,7 @@
 
 # Global build arguments
 ARG PYTHON_VERSION=3.14
-ARG SERVICE_EXTRAS="onsite external sensor"
+ARG SERVICE_EXTRAS="site central sensor"
 
 # =============================================================
 # Stage 1: Build & Dependency Resolution Stage
@@ -54,8 +54,8 @@ RUN groupadd --system --gid 1001 appgroup \
 # to avoid duplicating layers for ownership/permission changes
 COPY --from=builder --link --chown=1001:1001 /build/.venv /app/.venv
 COPY --from=builder --link --chown=1001:1001 /build/src /app/src
-COPY --link --chown=1001:1001 alembic.onsite.ini /app/alembic.onsite.ini
-COPY --link --chown=1001:1001 alembic.external.ini /app/alembic.external.ini
+COPY --link --chown=1001:1001 alembic.site.ini /app/alembic.site.ini
+COPY --link --chown=1001:1001 alembic.central.ini /app/alembic.central.ini
 COPY --link --chown=1001:1001 migrations /app/migrations
 COPY --link --chown=1001:1001 --chmod=755 entrypoint.sh /app/entrypoint.sh
 

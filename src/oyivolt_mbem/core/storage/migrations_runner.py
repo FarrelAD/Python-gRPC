@@ -1,4 +1,4 @@
-"""Shared async Alembic migration runner for Place 1 and Place 2."""
+"""Shared async Alembic migration runner for Site and Central."""
 
 from __future__ import annotations
 

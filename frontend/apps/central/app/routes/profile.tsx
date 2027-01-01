@@ -20,7 +20,7 @@ export async function clientLoader() {
 }
 
 export default function ProfilePage() {
-  return <ProfileView site="place2" />;
+  return <ProfileView site="central" />;
 }
 
 export function ErrorBoundary({ error }: Route.ErrorBoundaryProps) {

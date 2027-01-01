@@ -40,7 +40,7 @@ export function canAccessMockSite(
   site: SiteType,
   buildingId?: string
 ): boolean {
-  if (site === "place2") {
+  if (site === "central") {
     return user.role === "admin" || user.role === "company_manager";
   }
   if (user.role === "admin" || user.role === "company_manager") return true;

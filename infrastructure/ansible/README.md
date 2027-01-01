@@ -1,8 +1,8 @@
-# 2-Site Infrastructure as Code (Ansible)
+# Site & Central Infrastructure as Code (Ansible)
 
-Idempotent Ansible roles and playbooks for bootstrapping Ubuntu/Debian hosts and deploying the `multi-building-energy-grpc` 2-site production stacks:
-- **Place 1 (`[onsite]`)**: Building LAN server (`mqtt-broker`, `onsite-postgres`, `onsite-migrate`, `onsite-fastapi`, `onsite-frontend`, `onsite-caddy`).
-- **Place 2 (`[external]`)**: External Cloud VPS (`external-postgres`, `external-migrate`, `external-service`, `external-frontend`, `external-caddy`).
+Idempotent Ansible roles and playbooks for bootstrapping Ubuntu/Debian hosts and deploying the `multi-building-energy-grpc` Site & Central production stacks:
+- **Site (`[site]`)**: Building LAN server (`mqtt-broker`, `site-postgres`, `site-migrate`, `site-service`, `site-frontend`, `site-caddy`).
+- **Central (`[central]`)**: HQ / Multi-Building Platform (`central-postgres`, `central-migrate`, `central-service`, `central-frontend`, `central-caddy`).
 
 ## Structure
 
@@ -11,14 +11,14 @@ Idempotent Ansible roles and playbooks for bootstrapping Ubuntu/Debian hosts and
 
 ## Setup
 
-1. Copy the example inventory and group variables (`hosts.ini`, `all.yml`, `onsite.yml`, `external.yml` are gitignored):
+1. Copy the example inventory and group variables (`hosts.ini`, `all.yml`, `site.yml`, `central.yml` are gitignored):
    ```bash
    cp inventory/hosts.example.ini inventory/hosts.ini
    cp group_vars/all.yml.example group_vars/all.yml
-   cp group_vars/onsite.yml.example group_vars/onsite.yml
-   cp group_vars/external.yml.example group_vars/external.yml
+   cp group_vars/site.yml.example group_vars/site.yml
+   cp group_vars/central.yml.example group_vars/central.yml
    ```
-2. Edit `inventory/hosts.ini` with your Place 1 LAN IP and Place 2 VPS IP, and customize `group_vars/*.yml` with your domains and PostgreSQL passwords.
+2. Edit `inventory/hosts.ini` with your Site LAN IP and Central server IP, and customize `group_vars/*.yml` with your domains and PostgreSQL passwords.
 3. Install the `community.general` collection (for `ufw`):
    ```bash
    ansible-galaxy collection install community.general
@@ -29,12 +29,12 @@ Idempotent Ansible roles and playbooks for bootstrapping Ubuntu/Debian hosts and
 From `infrastructure/ansible/`:
 
 ```bash
-# 1. Bootstrap Docker + UFW firewall on both Place 1 and Place 2
+# 1. Bootstrap Docker + UFW firewall on both Site and Central
 ansible-playbook playbooks/bootstrap.yml
 
-# 2. Deploy Place 1 (Building LAN server)
-ansible-playbook playbooks/deploy_onsite.yml
+# 2. Deploy Site (Building LAN server)
+ansible-playbook playbooks/deploy_site.yml
 
-# 3. Deploy Place 2 (External Cloud VPS)
-ansible-playbook playbooks/deploy_external.yml
+# 3. Deploy Central (HQ / Multi-Building Platform)
+ansible-playbook playbooks/deploy_central.yml
 ```
