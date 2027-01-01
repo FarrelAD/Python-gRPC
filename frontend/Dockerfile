@@ -4,7 +4,7 @@ FROM node:${NODE_VERSION}-alpine AS build
 
 ARG APP_NAME=central
 WORKDIR /app
-RUN corepack enable
+RUN npm install -g pnpm@10.25.0
 
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY packages/shared/package.json ./packages/shared/
