@@ -1,5 +1,7 @@
 import { type ReactNode } from "react";
 import {
+  MutationCache,
+  QueryCache,
   QueryClient,
   QueryClientProvider,
   useMutation,
@@ -9,13 +11,42 @@ import {
   type QueryKey,
 } from "@tanstack/react-query";
 
+import { ApiError, getApiToken, setApiToken } from "./api/client";
+
 export { useMutation, useQuery, useQueryClient };
 
+function handleGlobalApiError(error: unknown): void {
+  if (
+    error instanceof ApiError &&
+    error.status === 401 &&
+    typeof window !== "undefined" &&
+    getApiToken() &&
+    window.location.pathname !== "/login"
+  ) {
+    setApiToken("");
+    window.location.assign("/login");
+  }
+}
+
 export const queryClient = new QueryClient({
+  queryCache: new QueryCache({
+    onError: handleGlobalApiError,
+  }),
+  mutationCache: new MutationCache({
+    onError: handleGlobalApiError,
+  }),
   defaultOptions: {
     queries: {
       staleTime: 10_000,
-      retry: 1,
+      retry: (failureCount, error) => {
+        if (
+          error instanceof ApiError &&
+          (error.status === 401 || error.status === 403 || error.status === 404)
+        ) {
+          return false;
+        }
+        return failureCount < 1;
+      },
       refetchOnWindowFocus: true,
     },
   },

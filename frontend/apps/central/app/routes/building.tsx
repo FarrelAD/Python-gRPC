@@ -8,6 +8,7 @@ import {
   SortableHeader,
   type ColumnDef,
 } from "@oyivolt/shared/components/data-table";
+import { RouteErrorView } from "@oyivolt/shared/components/error-state";
 import {
   Alert,
   AlertDescription,
@@ -180,6 +181,10 @@ const readingColumns: ColumnDef<ReadingPayload>[] = [
     cell: ({ row }) => row.original.power_factor.toFixed(2),
   },
 ];
+
+export function ErrorBoundary({ error }: Route.ErrorBoundaryProps) {
+  return <RouteErrorView error={error} />;
+}
 
 export default function BuildingDetailPage() {
   const { buildingId = "" } = useParams();

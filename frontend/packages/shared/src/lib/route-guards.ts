@@ -54,7 +54,10 @@ export async function requireAuth(): Promise<AuthenticatedUser | null> {
 export async function requireAdmin(): Promise<AuthenticatedUser | null> {
   const user = await requireAuth();
   if (user && user.role !== "admin") {
-    throw redirect("/");
+    throw new Response(
+      `Role '${user.role}' is not permitted to access User Management.`,
+      { status: 403, statusText: "Forbidden" }
+    );
   }
   return user;
 }

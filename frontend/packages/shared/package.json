@@ -15,6 +15,7 @@
     "./lib/query": "./src/lib/query.tsx",
     "./components/login-form": "./src/components/login-form.tsx",
     "./components/data-table": "./src/components/data-table.tsx",
+    "./components/error-state": "./src/components/error-state.tsx",
     "./components/ui/*": "./src/components/ui/*.tsx"
   },
   "dependencies": {

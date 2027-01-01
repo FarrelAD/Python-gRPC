@@ -6,6 +6,8 @@ import {
   SortableHeader,
   type ColumnDef,
 } from "@oyivolt/shared/components/data-table";
+import { RouteErrorView } from "@oyivolt/shared/components/error-state";
+import type { Route } from "./+types/admin-users";
 import {
   Alert,
   AlertDescription,
@@ -62,6 +64,10 @@ export async function clientLoader() {
     queryFn: fetchAdminUsers,
   });
   return null;
+}
+
+export function ErrorBoundary({ error }: Route.ErrorBoundaryProps) {
+  return <RouteErrorView error={error} />;
 }
 
 export default function AdminUsersPage() {
