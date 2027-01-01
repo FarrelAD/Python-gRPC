@@ -9,6 +9,8 @@
     "./app.css": "./src/app.css",
     "./lib/*": "./src/lib/*.ts",
     "./lib/api/*": "./src/lib/api/*.ts",
+    "./lib/schemas/*": "./src/lib/schemas/*.ts",
+    "./lib/types/*": "./src/lib/types/*.ts",
     "./lib/theme": "./src/lib/theme.tsx",
     "./lib/pwa": "./src/lib/pwa.tsx",
     "./lib/auth": "./src/lib/auth.tsx",
