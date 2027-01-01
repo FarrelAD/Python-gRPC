@@ -1,6 +1,11 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useMemo, useState, type FormEvent } from "react";
 import { Plus, Trash2, Users } from "lucide-react";
 
+import {
+  DataTable,
+  SortableHeader,
+  type ColumnDef,
+} from "@oyivolt/shared/components/data-table";
 import {
   Alert,
   AlertDescription,
@@ -30,87 +35,170 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@oyivolt/shared/components/ui/select";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@oyivolt/shared/components/ui/table";
+import { toast } from "@oyivolt/shared/components/ui/sonner";
 import {
   createAdminUser,
   deleteAdminUser,
   fetchAdminUsers,
   updateAdminUser,
 } from "@oyivolt/shared/lib/api";
+import {
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@oyivolt/shared/lib/query";
 import type { UserRole, UserSummary } from "@oyivolt/shared/lib/types";
 
 export default function AdminUsersPage() {
-  const [users, setUsers] = useState<UserSummary[]>([]);
-  const [error, setError] = useState<string | null>(null);
+  const queryClient = useQueryClient();
 
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [role, setRole] = useState<UserRole>("operator");
   const [buildingsCsv, setBuildingsCsv] = useState("*");
-  const [submitting, setSubmitting] = useState(false);
 
-  const loadUsers = useCallback(async () => {
-    try {
-      setError(null);
-      setUsers(await fetchAdminUsers());
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load users.");
-    }
-  }, []);
+  const usersQuery = useQuery({
+    queryKey: ["central", "admin", "users"],
+    queryFn: fetchAdminUsers,
+  });
 
-  useEffect(() => {
-    void loadUsers();
-  }, [loadUsers]);
-
-  const handleCreate = async (e: FormEvent) => {
-    e.preventDefault();
-    setError(null);
-    setSubmitting(true);
-    try {
-      const allowed_buildings = buildingsCsv
-        .split(",")
-        .map((s) => s.trim())
-        .filter(Boolean);
-      await createAdminUser({
-        username,
-        password,
-        role,
-        allowed_buildings: allowed_buildings.length ? allowed_buildings : ["*"],
-      });
+  const createMutation = useMutation({
+    mutationFn: createAdminUser,
+    onSuccess: (created) => {
+      toast.success(`User '${created.username}' created`);
       setUsername("");
       setPassword("");
-      await loadUsers();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to create user.");
-    } finally {
-      setSubmitting(false);
-    }
+      void queryClient.invalidateQueries({
+        queryKey: ["central", "admin", "users"],
+      });
+    },
+    onError: (err) => {
+      toast.error(
+        err instanceof Error ? err.message : "Failed to create user."
+      );
+    },
+  });
+
+  const toggleMutation = useMutation({
+    mutationFn: (u: UserSummary) =>
+      updateAdminUser(u.username, { is_active: !u.is_active }),
+    onSuccess: (updated) => {
+      toast.success(
+        `User '${updated.username}' ${updated.is_active ? "enabled" : "disabled"}`
+      );
+      void queryClient.invalidateQueries({
+        queryKey: ["central", "admin", "users"],
+      });
+    },
+    onError: (err) => {
+      toast.error(
+        err instanceof Error ? err.message : "Failed to update user."
+      );
+    },
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: deleteAdminUser,
+    onSuccess: () => {
+      toast.success("User deleted");
+      void queryClient.invalidateQueries({
+        queryKey: ["central", "admin", "users"],
+      });
+    },
+    onError: (err) => {
+      toast.error(
+        err instanceof Error ? err.message : "Failed to delete user."
+      );
+    },
+  });
+
+  const handleCreate = (e: FormEvent) => {
+    e.preventDefault();
+    const allowed_buildings = buildingsCsv
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    createMutation.mutate({
+      username,
+      password,
+      role,
+      allowed_buildings: allowed_buildings.length ? allowed_buildings : ["*"],
+    });
   };
 
-  const handleToggleActive = async (u: UserSummary) => {
-    try {
-      await updateAdminUser(u.username, { is_active: !u.is_active });
-      await loadUsers();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to update user.");
-    }
-  };
+  const columns = useMemo<ColumnDef<UserSummary>[]>(
+    () => [
+      {
+        accessorKey: "username",
+        header: ({ column }) => (
+          <SortableHeader
+            label="Username"
+            onClick={() => column.toggleSorting(column.getIsSorted() === "asc")}
+          />
+        ),
+        cell: ({ row }) => (
+          <span className="font-medium">{row.original.username}</span>
+        ),
+      },
+      {
+        accessorKey: "role",
+        header: ({ column }) => (
+          <SortableHeader
+            label="Role"
+            onClick={() => column.toggleSorting(column.getIsSorted() === "asc")}
+          />
+        ),
+        cell: ({ row }) => <Badge variant="outline">{row.original.role}</Badge>,
+      },
+      {
+        id: "allowed_buildings",
+        header: "Allowed Buildings",
+        cell: ({ row }) => (
+          <span className="text-xs">
+            {row.original.allowed_buildings.join(", ")}
+          </span>
+        ),
+      },
+      {
+        accessorKey: "is_active",
+        header: "Status",
+        cell: ({ row }) => (
+          <Badge variant={row.original.is_active ? "default" : "secondary"}>
+            {row.original.is_active ? "Active" : "Disabled"}
+          </Badge>
+        ),
+      },
+      {
+        id: "actions",
+        header: () => <div className="text-right">Actions</div>,
+        cell: ({ row }) => {
+          const u = row.original;
+          return (
+            <div className="flex justify-end gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => toggleMutation.mutate(u)}
+              >
+                {u.is_active ? "Disable" : "Enable"}
+              </Button>
+              <Button
+                variant="ghost"
+                size="icon"
+                onClick={() => deleteMutation.mutate(u.username)}
+                aria-label={`Delete ${u.username}`}
+              >
+                <Trash2 />
+              </Button>
+            </div>
+          );
+        },
+      },
+    ],
+    [deleteMutation, toggleMutation]
+  );
 
-  const handleDelete = async (target: string) => {
-    try {
-      await deleteAdminUser(target);
-      await loadUsers();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to delete user.");
-    }
-  };
+  const users = usersQuery.data ?? [];
 
   return (
     <div className="flex flex-col gap-6">
@@ -124,10 +212,14 @@ export default function AdminUsersPage() {
         </p>
       </div>
 
-      {error && (
+      {usersQuery.error && (
         <Alert variant="destructive">
-          <AlertTitle>Admin Action Error</AlertTitle>
-          <AlertDescription>{error}</AlertDescription>
+          <AlertTitle>Failed to load users</AlertTitle>
+          <AlertDescription>
+            {usersQuery.error instanceof Error
+              ? usersQuery.error.message
+              : "Request failed"}
+          </AlertDescription>
         </Alert>
       )}
 
@@ -219,9 +311,9 @@ export default function AdminUsersPage() {
             </FieldGroup>
 
             <div>
-              <Button type="submit" disabled={submitting}>
+              <Button type="submit" disabled={createMutation.isPending}>
                 <Plus data-icon="inline-start" />
-                {submitting ? "Creating..." : "Create User"}
+                {createMutation.isPending ? "Creating..." : "Create User"}
               </Button>
             </div>
           </form>
@@ -236,54 +328,12 @@ export default function AdminUsersPage() {
           </CardTitle>
         </CardHeader>
         <CardContent>
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Username</TableHead>
-                <TableHead>Role</TableHead>
-                <TableHead>Allowed Buildings</TableHead>
-                <TableHead>Status</TableHead>
-                <TableHead className="text-right">Actions</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {users.map((u) => (
-                <TableRow key={u.username}>
-                  <TableCell className="font-medium">{u.username}</TableCell>
-                  <TableCell>
-                    <Badge variant="outline">{u.role}</Badge>
-                  </TableCell>
-                  <TableCell className="text-xs">
-                    {u.allowed_buildings.join(", ")}
-                  </TableCell>
-                  <TableCell>
-                    <Badge variant={u.is_active ? "default" : "secondary"}>
-                      {u.is_active ? "Active" : "Disabled"}
-                    </Badge>
-                  </TableCell>
-                  <TableCell className="text-right">
-                    <div className="flex justify-end gap-2">
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => void handleToggleActive(u)}
-                      >
-                        {u.is_active ? "Disable" : "Enable"}
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        onClick={() => void handleDelete(u.username)}
-                        aria-label={`Delete ${u.username}`}
-                      >
-                        <Trash2 />
-                      </Button>
-                    </div>
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+          <DataTable
+            columns={columns}
+            data={users}
+            searchPlaceholder="Filter users..."
+            pageSize={10}
+          />
         </CardContent>
       </Card>
     </div>

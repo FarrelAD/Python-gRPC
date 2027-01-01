@@ -12,9 +12,11 @@ import {
   useNavigate,
 } from "react-router";
 
+import { Toaster } from "@oyivolt/shared/components/ui/sonner";
 import { TooltipProvider } from "@oyivolt/shared/components/ui/tooltip";
 import { AuthProvider, useAuth } from "@oyivolt/shared/lib/auth";
 import { PwaProvider } from "@oyivolt/shared/lib/pwa";
+import { QueryProvider } from "@oyivolt/shared/lib/query";
 import { ThemeProvider } from "@oyivolt/shared/lib/theme";
 
 import type { Route } from "./+types/root";
@@ -42,11 +44,14 @@ export function Layout({ children }: { children: React.ReactNode }) {
       </head>
       <body>
         <ThemeProvider>
-          <PwaProvider>
-            <AuthProvider>
-              <TooltipProvider>{children}</TooltipProvider>
-            </AuthProvider>
-          </PwaProvider>
+          <QueryProvider>
+            <PwaProvider>
+              <AuthProvider>
+                <TooltipProvider>{children}</TooltipProvider>
+              </AuthProvider>
+            </PwaProvider>
+            <Toaster />
+          </QueryProvider>
         </ThemeProvider>
         <ScrollRestoration />
         <Scripts />

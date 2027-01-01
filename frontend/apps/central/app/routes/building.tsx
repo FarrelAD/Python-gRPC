@@ -1,14 +1,13 @@
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useState,
-  type FormEvent,
-} from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Link, useParams } from "react-router";
 import { Activity, ArrowLeft, RefreshCw, Send } from "lucide-react";
 import { CartesianGrid, Line, LineChart, XAxis, YAxis } from "recharts";
 
+import {
+  DataTable,
+  SortableHeader,
+  type ColumnDef,
+} from "@oyivolt/shared/components/data-table";
 import {
   Alert,
   AlertDescription,
@@ -45,6 +44,7 @@ import {
   SelectValue,
 } from "@oyivolt/shared/components/ui/select";
 import { Skeleton } from "@oyivolt/shared/components/ui/skeleton";
+import { toast } from "@oyivolt/shared/components/ui/sonner";
 import {
   Table,
   TableBody,
@@ -67,6 +67,11 @@ import {
   fetchTelemetry,
 } from "@oyivolt/shared/lib/api";
 import {
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@oyivolt/shared/lib/query";
+import {
   subscribeLiveTelemetry,
   type StreamStatus,
 } from "@oyivolt/shared/lib/sse";
@@ -74,7 +79,6 @@ import type {
   BuildingCommandResponse,
   DeviceSummaryResponse,
   ReadingPayload,
-  TelemetrySummaryResponse,
 } from "@oyivolt/shared/lib/types";
 
 const chartConfig = {
@@ -87,50 +91,100 @@ function formatTime(ms: number | null): string {
   return new Date(ms).toLocaleTimeString();
 }
 
+const readingColumns: ColumnDef<ReadingPayload>[] = [
+  {
+    accessorKey: "timestamp_unix_ms",
+    header: ({ column }) => (
+      <SortableHeader
+        label="Time"
+        onClick={() => column.toggleSorting(column.getIsSorted() === "asc")}
+      />
+    ),
+    cell: ({ row }) => (
+      <span className="text-xs text-muted-foreground">
+        {formatTime(row.original.timestamp_unix_ms)}
+      </span>
+    ),
+  },
+  {
+    accessorKey: "device_id",
+    header: ({ column }) => (
+      <SortableHeader
+        label="Device"
+        onClick={() => column.toggleSorting(column.getIsSorted() === "asc")}
+      />
+    ),
+    cell: ({ row }) => (
+      <span className="font-medium">{row.original.device_id}</span>
+    ),
+  },
+  {
+    accessorKey: "voltage",
+    header: "Voltage",
+    cell: ({ row }) => `${row.original.voltage.toFixed(1)} V`,
+  },
+  {
+    accessorKey: "current",
+    header: "Current",
+    cell: ({ row }) => `${row.original.current.toFixed(2)} A`,
+  },
+  {
+    accessorKey: "active_power",
+    header: ({ column }) => (
+      <SortableHeader
+        label="Power"
+        onClick={() => column.toggleSorting(column.getIsSorted() === "asc")}
+      />
+    ),
+    cell: ({ row }) => (
+      <span className="font-medium">
+        {row.original.active_power.toFixed(1)} W
+      </span>
+    ),
+  },
+  {
+    accessorKey: "energy",
+    header: "Energy",
+    cell: ({ row }) => `${row.original.energy.toFixed(3)} kWh`,
+  },
+  {
+    accessorKey: "power_factor",
+    header: "PF",
+    cell: ({ row }) => row.original.power_factor.toFixed(2),
+  },
+];
+
 export default function BuildingDetailPage() {
   const { buildingId = "" } = useParams();
-
-  const [summary, setSummary] = useState<TelemetrySummaryResponse | null>(null);
-  const [devices, setDevices] = useState<DeviceSummaryResponse[]>([]);
-  const [readings, setReadings] = useState<ReadingPayload[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const queryClient = useQueryClient();
   const [streamStatus, setStreamStatus] = useState<StreamStatus>("connecting");
 
   const [commandType, setCommandType] = useState("SET_SAMPLE_INTERVAL");
   const [intervalSeconds, setIntervalSeconds] = useState("5");
   const [customPayload, setCustomPayload] = useState("{}");
-  const [sendingCmd, setSendingCmd] = useState(false);
   const [cmdResult, setCmdResult] = useState<BuildingCommandResponse | null>(
     null
   );
-  const [cmdError, setCmdError] = useState<string | null>(null);
 
-  const loadBuildingData = useCallback(async () => {
-    if (!buildingId) return;
-    try {
-      setError(null);
-      const [sumRes, devRes, telRes] = await Promise.all([
-        fetchBuildingSummary(buildingId),
-        fetchDevices(buildingId),
-        fetchTelemetry({ building_id: buildingId, limit: 30 }),
-      ]);
-      setSummary(sumRes);
-      setDevices(devRes);
-      setReadings(telRes);
-    } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Failed to load building data."
-      );
-    } finally {
-      setLoading(false);
-    }
-  }, [buildingId]);
+  const summaryQuery = useQuery({
+    queryKey: ["central", "building", buildingId, "summary"],
+    queryFn: () => fetchBuildingSummary(buildingId),
+    enabled: Boolean(buildingId),
+    refetchInterval: 15_000,
+  });
 
-  useEffect(() => {
-    setLoading(true);
-    void loadBuildingData();
-  }, [loadBuildingData]);
+  const devicesQuery = useQuery({
+    queryKey: ["central", "building", buildingId, "devices"],
+    queryFn: () => fetchDevices(buildingId),
+    enabled: Boolean(buildingId),
+    refetchInterval: 15_000,
+  });
+
+  const readingsQuery = useQuery({
+    queryKey: ["central", "building", buildingId, "readings"],
+    queryFn: () => fetchTelemetry({ building_id: buildingId, limit: 50 }),
+    enabled: Boolean(buildingId),
+  });
 
   useEffect(() => {
     if (!buildingId) return;
@@ -139,38 +193,76 @@ export default function BuildingDetailPage() {
       deviceId: "*",
       onStatusChange: (status) => setStreamStatus(status),
       onReading: (reading) => {
-        setReadings((prev) => [reading, ...prev].slice(0, 50));
-        setDevices((prev) => {
-          const idx = prev.findIndex((d) => d.device_id === reading.device_id);
-          const updated: DeviceSummaryResponse = {
-            device_id: reading.device_id,
-            building_id: reading.building_id,
-            device_type: reading.device_type,
-            last_seen_unix_ms: reading.timestamp_unix_ms ?? Date.now(),
-            latest_reading: reading,
-          };
-          if (idx === -1) return [updated, ...prev];
-          const copy = [...prev];
-          copy[idx] = updated;
-          return copy;
-        });
+        queryClient.setQueryData<ReadingPayload[]>(
+          ["central", "building", buildingId, "readings"],
+          (prev = []) => [reading, ...prev].slice(0, 100)
+        );
+        queryClient.setQueryData<DeviceSummaryResponse[]>(
+          ["central", "building", buildingId, "devices"],
+          (prev = []) => {
+            const idx = prev.findIndex(
+              (d) => d.device_id === reading.device_id
+            );
+            const updated: DeviceSummaryResponse = {
+              device_id: reading.device_id,
+              building_id: reading.building_id,
+              device_type: reading.device_type,
+              last_seen_unix_ms: reading.timestamp_unix_ms ?? Date.now(),
+              latest_reading: reading,
+            };
+            if (idx === -1) return [updated, ...prev];
+            const copy = [...prev];
+            copy[idx] = updated;
+            return copy;
+          }
+        );
       },
     });
-  }, [buildingId]);
+  }, [buildingId, queryClient]);
 
   useEffect(() => {
     if (!cmdResult || cmdResult.status !== "dispatched") return;
     const id = window.setInterval(async () => {
       try {
-        setCmdResult(
-          await fetchCommandStatus(buildingId, cmdResult.command_id)
-        );
+        const next = await fetchCommandStatus(buildingId, cmdResult.command_id);
+        setCmdResult(next);
+        if (next.status === "acked") {
+          toast.success(`Command ${next.command_type} acknowledged`);
+        } else if (next.status === "rejected") {
+          toast.error(`Command ${next.command_type} rejected`);
+        }
       } catch {
         // ignore transient poll errors
       }
     }, 1500);
     return () => window.clearInterval(id);
   }, [buildingId, cmdResult]);
+
+  const commandMutation = useMutation({
+    mutationFn: (payload: Record<string, unknown>) =>
+      dispatchBuildingCommand(buildingId, {
+        command_type: commandType,
+        payload,
+      }),
+    onSuccess: (res) => {
+      setCmdResult(res);
+      toast.success(`Dispatched ${res.command_type} (${res.status})`);
+    },
+    onError: (err) => {
+      toast.error(
+        err instanceof Error ? err.message : "Failed to dispatch command."
+      );
+    },
+  });
+
+  const summary = summaryQuery.data;
+  const devices = devicesQuery.data ?? [];
+  const readings = useMemo(
+    () => readingsQuery.data ?? [],
+    [readingsQuery.data]
+  );
+  const loading = summaryQuery.isLoading || devicesQuery.isLoading;
+  const error = summaryQuery.error ?? devicesQuery.error ?? readingsQuery.error;
 
   const chartData = useMemo(
     () =>
@@ -185,27 +277,16 @@ export default function BuildingDetailPage() {
     [readings]
   );
 
-  const handleDispatchCommand = async (e: FormEvent) => {
+  const handleDispatchCommand = (e: FormEvent) => {
     e.preventDefault();
-    setCmdError(null);
-    setSendingCmd(true);
     try {
       const payload: Record<string, unknown> =
         commandType === "SET_SAMPLE_INTERVAL"
           ? { interval_s: Number(intervalSeconds) || 5 }
           : (JSON.parse(customPayload) as Record<string, unknown>);
-      setCmdResult(
-        await dispatchBuildingCommand(buildingId, {
-          command_type: commandType,
-          payload,
-        })
-      );
-    } catch (err) {
-      setCmdError(
-        err instanceof Error ? err.message : "Failed to dispatch command."
-      );
-    } finally {
-      setSendingCmd(false);
+      commandMutation.mutate(payload);
+    } catch {
+      toast.error("Invalid JSON payload");
     }
   };
 
@@ -234,7 +315,11 @@ export default function BuildingDetailPage() {
           <Button
             variant="outline"
             size="sm"
-            onClick={() => void loadBuildingData()}
+            onClick={() =>
+              void queryClient.invalidateQueries({
+                queryKey: ["central", "building", buildingId],
+              })
+            }
           >
             <RefreshCw data-icon="inline-start" />
             Refresh
@@ -245,7 +330,9 @@ export default function BuildingDetailPage() {
       {error && (
         <Alert variant="destructive">
           <AlertTitle>Error loading building telemetry</AlertTitle>
-          <AlertDescription>{error}</AlertDescription>
+          <AlertDescription>
+            {error instanceof Error ? error.message : "Request failed"}
+          </AlertDescription>
         </Alert>
       )}
 
@@ -431,48 +518,12 @@ export default function BuildingDetailPage() {
               <CardTitle className="text-base">Recent Readings</CardTitle>
             </CardHeader>
             <CardContent>
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Time</TableHead>
-                    <TableHead>Device</TableHead>
-                    <TableHead className="text-right">Voltage</TableHead>
-                    <TableHead className="text-right">Current</TableHead>
-                    <TableHead className="text-right">Power</TableHead>
-                    <TableHead className="text-right">Energy</TableHead>
-                    <TableHead className="text-right">PF</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {readings.slice(0, 20).map((r, idx) => (
-                    <TableRow
-                      key={`${r.device_id}-${r.timestamp_unix_ms ?? idx}-${idx}`}
-                    >
-                      <TableCell className="text-xs text-muted-foreground">
-                        {formatTime(r.timestamp_unix_ms)}
-                      </TableCell>
-                      <TableCell className="font-medium">
-                        {r.device_id}
-                      </TableCell>
-                      <TableCell className="text-right">
-                        {r.voltage.toFixed(1)} V
-                      </TableCell>
-                      <TableCell className="text-right">
-                        {r.current.toFixed(2)} A
-                      </TableCell>
-                      <TableCell className="text-right">
-                        {r.active_power.toFixed(1)} W
-                      </TableCell>
-                      <TableCell className="text-right">
-                        {r.energy.toFixed(3)} kWh
-                      </TableCell>
-                      <TableCell className="text-right">
-                        {r.power_factor.toFixed(2)}
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
+              <DataTable
+                columns={readingColumns}
+                data={readings}
+                searchPlaceholder="Filter by device..."
+                pageSize={10}
+              />
             </CardContent>
           </Card>
         </TabsContent>
@@ -547,19 +598,14 @@ export default function BuildingDetailPage() {
                 </FieldGroup>
 
                 <div>
-                  <Button type="submit" disabled={sendingCmd}>
+                  <Button type="submit" disabled={commandMutation.isPending}>
                     <Send data-icon="inline-start" />
-                    {sendingCmd ? "Dispatching..." : "Dispatch Command"}
+                    {commandMutation.isPending
+                      ? "Dispatching..."
+                      : "Dispatch Command"}
                   </Button>
                 </div>
               </form>
-
-              {cmdError && (
-                <Alert variant="destructive">
-                  <AlertTitle>Command Error</AlertTitle>
-                  <AlertDescription>{cmdError}</AlertDescription>
-                </Alert>
-              )}
 
               {cmdResult && (
                 <Alert>

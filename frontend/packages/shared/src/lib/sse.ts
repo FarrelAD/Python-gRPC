@@ -1,4 +1,5 @@
 import { buildApiUrl, getAuthHeaders } from "./api";
+import { ReadingPayloadSchema } from "./schemas";
 import type { ReadingPayload } from "./types";
 
 export type StreamStatus = "connecting" | "live" | "reconnecting" | "error";
@@ -8,6 +9,25 @@ export interface SubscribeLiveOptions {
   deviceId?: string;
   onReading: (reading: ReadingPayload) => void;
   onStatusChange?: (status: StreamStatus, message?: string) => void;
+}
+
+/**
+ * Parse a single raw SSE event block and validate its JSON payload with Zod.
+ */
+export function parseSseEventReading(rawEvent: string): ReadingPayload | null {
+  const dataLines = rawEvent
+    .split(/\r?\n/)
+    .filter((line) => line.startsWith("data:"))
+    .map((line) => line.slice(5).trimStart());
+
+  if (dataLines.length === 0) return null;
+  try {
+    const raw: unknown = JSON.parse(dataLines.join("\n"));
+    const parsed = ReadingPayloadSchema.safeParse(raw);
+    return parsed.success ? parsed.data : null;
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -61,19 +81,8 @@ export function subscribeLiveTelemetry({
           buffer = events.pop() ?? "";
 
           for (const rawEvent of events) {
-            const dataLines = rawEvent
-              .split(/\r?\n/)
-              .filter((line) => line.startsWith("data:"))
-              .map((line) => line.slice(5).trimStart());
-
-            if (dataLines.length === 0) continue;
-            const payloadStr = dataLines.join("\n");
-            try {
-              const reading = JSON.parse(payloadStr) as ReadingPayload;
-              onReading(reading);
-            } catch {
-              // ignore keepalive comments or malformed chunks
-            }
+            const reading = parseSseEventReading(rawEvent);
+            if (reading) onReading(reading);
           }
         }
       } catch (err) {

@@ -14,6 +14,7 @@ import {
 } from "@oyivolt/shared/components/ui/alert";
 import { Badge } from "@oyivolt/shared/components/ui/badge";
 import { Button } from "@oyivolt/shared/components/ui/button";
+import { toast } from "@oyivolt/shared/components/ui/sonner";
 import {
   Card,
   CardContent,
@@ -68,6 +69,7 @@ export default function CentralSettingsPage() {
     e.preventDefault();
     setApiBaseUrl(baseUrl);
     setSavedNotice(true);
+    toast.success("Central connection settings saved");
     void checkHealth();
     void refreshAuth();
     window.setTimeout(() => setSavedNotice(false), 3000);

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router";
 import {
   Activity,
@@ -35,6 +35,7 @@ import {
   TableRow,
 } from "@oyivolt/shared/components/ui/table";
 import { fetchBuildings } from "@oyivolt/shared/lib/api";
+import { useQuery, useQueryClient } from "@oyivolt/shared/lib/query";
 import {
   subscribeLiveTelemetry,
   type StreamStatus,
@@ -50,30 +51,15 @@ function formatTimestamp(ms: number): string {
 }
 
 export default function CentralHomePage() {
-  const [buildings, setBuildings] = useState<BuildingSummaryResponse[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const queryClient = useQueryClient();
   const [streamStatus, setStreamStatus] = useState<StreamStatus>("connecting");
   const [recentReadings, setRecentReadings] = useState<ReadingPayload[]>([]);
 
-  const loadBuildings = useCallback(async () => {
-    try {
-      setError(null);
-      setBuildings(await fetchBuildings());
-    } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Failed to load buildings."
-      );
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    void loadBuildings();
-    const id = window.setInterval(() => void loadBuildings(), 15000);
-    return () => window.clearInterval(id);
-  }, [loadBuildings]);
+  const buildingsQuery = useQuery({
+    queryKey: ["central", "buildings"],
+    queryFn: fetchBuildings,
+    refetchInterval: 15_000,
+  });
 
   useEffect(() => {
     return subscribeLiveTelemetry({
@@ -81,21 +67,31 @@ export default function CentralHomePage() {
       onStatusChange: (status) => setStreamStatus(status),
       onReading: (reading) => {
         setRecentReadings((prev) => [reading, ...prev].slice(0, 8));
-        setBuildings((prev) =>
-          prev.map((b) =>
-            b.building_id === reading.building_id
-              ? {
-                  ...b,
-                  is_streaming: true,
-                  reading_count: b.reading_count + 1,
-                  latest_timestamp_ms: reading.timestamp_unix_ms ?? Date.now(),
-                }
-              : b
-          )
+        queryClient.setQueryData<BuildingSummaryResponse[]>(
+          ["central", "buildings"],
+          (prev = []) =>
+            prev.map((b) =>
+              b.building_id === reading.building_id
+                ? {
+                    ...b,
+                    is_streaming: true,
+                    reading_count: b.reading_count + 1,
+                    latest_timestamp_ms:
+                      reading.timestamp_unix_ms ?? Date.now(),
+                  }
+                : b
+            )
         );
       },
     });
-  }, []);
+  }, [queryClient]);
+
+  const buildings = useMemo(
+    () => buildingsQuery.data ?? [],
+    [buildingsQuery.data]
+  );
+  const loading = buildingsQuery.isLoading;
+  const error = buildingsQuery.error;
 
   const totals = useMemo(() => {
     return buildings.reduce(
@@ -131,7 +127,7 @@ export default function CentralHomePage() {
           <Button
             variant="outline"
             size="sm"
-            onClick={() => void loadBuildings()}
+            onClick={() => void buildingsQuery.refetch()}
           >
             <RefreshCw data-icon="inline-start" />
             Refresh
@@ -142,7 +138,11 @@ export default function CentralHomePage() {
       {error && (
         <Alert variant="destructive">
           <AlertTitle>Unable to reach Place 2 API</AlertTitle>
-          <AlertDescription>{error}</AlertDescription>
+          <AlertDescription>
+            {error instanceof Error
+              ? error.message
+              : "Failed to load buildings."}
+          </AlertDescription>
         </Alert>
       )}
 

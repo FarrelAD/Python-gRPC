@@ -8,15 +8,20 @@
   "exports": {
     "./app.css": "./src/app.css",
     "./lib/*": "./src/lib/*.ts",
+    "./lib/api/*": "./src/lib/api/*.ts",
     "./lib/theme": "./src/lib/theme.tsx",
     "./lib/pwa": "./src/lib/pwa.tsx",
     "./lib/auth": "./src/lib/auth.tsx",
+    "./lib/query": "./src/lib/query.tsx",
     "./components/login-form": "./src/components/login-form.tsx",
+    "./components/data-table": "./src/components/data-table.tsx",
     "./components/ui/*": "./src/components/ui/*.tsx"
   },
   "dependencies": {
     "@base-ui/react": "^1.10.0",
     "@fontsource-variable/geist": "^6.0.2",
+    "@tanstack/react-query": "^5.109.0",
+    "@tanstack/react-table": "^8.21.3",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "cn": "^0.5.2",
@@ -26,8 +31,10 @@
     "react-router": "^8.5.5",
     "recharts": "^3.8.0",
     "shadcn": "^4.24.1",
+    "sonner": "^2.0.8",
     "tailwind-merge": "^3.5.0",
-    "tw-animate-css": "^1.5.0"
+    "tw-animate-css": "^1.5.0",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/node": "^22",

@@ -1,7 +1,12 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Activity, Cpu, RefreshCw, Server } from "lucide-react";
 import { CartesianGrid, Line, LineChart, XAxis, YAxis } from "recharts";
 
+import {
+  DataTable,
+  SortableHeader,
+  type ColumnDef,
+} from "@oyivolt/shared/components/data-table";
 import {
   Alert,
   AlertDescription,
@@ -44,15 +49,14 @@ import {
   fetchTelemetrySummary,
 } from "@oyivolt/shared/lib/api";
 import { useAuth } from "@oyivolt/shared/lib/auth";
+import { useQuery, useQueryClient } from "@oyivolt/shared/lib/query";
 import {
   subscribeLiveTelemetry,
   type StreamStatus,
 } from "@oyivolt/shared/lib/sse";
 import type {
   DeviceSummaryResponse,
-  ReadinessResponse,
   ReadingPayload,
-  TelemetrySummaryResponse,
 } from "@oyivolt/shared/lib/types";
 
 const chartConfig = {
@@ -65,65 +69,138 @@ function formatTime(ms: number | null): string {
   return new Date(ms).toLocaleTimeString();
 }
 
+const readingColumns: ColumnDef<ReadingPayload>[] = [
+  {
+    accessorKey: "timestamp_unix_ms",
+    header: ({ column }) => (
+      <SortableHeader
+        label="Time"
+        onClick={() => column.toggleSorting(column.getIsSorted() === "asc")}
+      />
+    ),
+    cell: ({ row }) => (
+      <span className="text-xs text-muted-foreground">
+        {formatTime(row.original.timestamp_unix_ms)}
+      </span>
+    ),
+  },
+  {
+    accessorKey: "device_id",
+    header: ({ column }) => (
+      <SortableHeader
+        label="Device"
+        onClick={() => column.toggleSorting(column.getIsSorted() === "asc")}
+      />
+    ),
+    cell: ({ row }) => (
+      <span className="font-medium">{row.original.device_id}</span>
+    ),
+  },
+  {
+    accessorKey: "voltage",
+    header: "Voltage",
+    cell: ({ row }) => `${row.original.voltage.toFixed(1)} V`,
+  },
+  {
+    accessorKey: "current",
+    header: "Current",
+    cell: ({ row }) => `${row.original.current.toFixed(2)} A`,
+  },
+  {
+    accessorKey: "active_power",
+    header: ({ column }) => (
+      <SortableHeader
+        label="Power"
+        onClick={() => column.toggleSorting(column.getIsSorted() === "asc")}
+      />
+    ),
+    cell: ({ row }) => (
+      <span className="font-medium">
+        {row.original.active_power.toFixed(1)} W
+      </span>
+    ),
+  },
+  {
+    accessorKey: "energy",
+    header: "Energy",
+    cell: ({ row }) => `${row.original.energy.toFixed(3)} kWh`,
+  },
+  {
+    accessorKey: "power_factor",
+    header: "PF",
+    cell: ({ row }) => row.original.power_factor.toFixed(2),
+  },
+];
+
 export default function OnsiteHomePage() {
   const { authStatus } = useAuth();
-  const [readiness, setReadiness] = useState<ReadinessResponse | null>(null);
-  const [summary, setSummary] = useState<TelemetrySummaryResponse | null>(null);
-  const [devices, setDevices] = useState<DeviceSummaryResponse[]>([]);
-  const [readings, setReadings] = useState<ReadingPayload[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const queryClient = useQueryClient();
   const [streamStatus, setStreamStatus] = useState<StreamStatus>("connecting");
 
-  const loadData = useCallback(async () => {
-    try {
-      setError(null);
-      const [readyRes, sumRes, devRes, telRes] = await Promise.all([
-        fetchReadiness(),
-        fetchTelemetrySummary({}),
-        fetchDevices(),
-        fetchTelemetry({ limit: 30 }),
-      ]);
-      setReadiness(readyRes);
-      setSummary(sumRes);
-      setDevices(devRes);
-      setReadings(telRes);
-    } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Failed to load on-site telemetry."
-      );
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+  const readinessQuery = useQuery({
+    queryKey: ["onsite", "readiness"],
+    queryFn: fetchReadiness,
+    refetchInterval: 30_000,
+  });
 
-  useEffect(() => {
-    void loadData();
-  }, [loadData]);
+  const summaryQuery = useQuery({
+    queryKey: ["onsite", "summary"],
+    queryFn: () => fetchTelemetrySummary({}),
+    refetchInterval: 15_000,
+  });
+
+  const devicesQuery = useQuery({
+    queryKey: ["onsite", "devices"],
+    queryFn: () => fetchDevices(),
+    refetchInterval: 15_000,
+  });
+
+  const readingsQuery = useQuery({
+    queryKey: ["onsite", "readings"],
+    queryFn: () => fetchTelemetry({ limit: 50 }),
+  });
 
   useEffect(() => {
     return subscribeLiveTelemetry({
       deviceId: "*",
       onStatusChange: (status) => setStreamStatus(status),
       onReading: (reading) => {
-        setReadings((prev) => [reading, ...prev].slice(0, 50));
-        setDevices((prev) => {
-          const idx = prev.findIndex((d) => d.device_id === reading.device_id);
-          const updated: DeviceSummaryResponse = {
-            device_id: reading.device_id,
-            building_id: reading.building_id,
-            device_type: reading.device_type,
-            last_seen_unix_ms: reading.timestamp_unix_ms ?? Date.now(),
-            latest_reading: reading,
-          };
-          if (idx === -1) return [updated, ...prev];
-          const copy = [...prev];
-          copy[idx] = updated;
-          return copy;
-        });
+        queryClient.setQueryData<ReadingPayload[]>(
+          ["onsite", "readings"],
+          (prev = []) => [reading, ...prev].slice(0, 100)
+        );
+        queryClient.setQueryData<DeviceSummaryResponse[]>(
+          ["onsite", "devices"],
+          (prev = []) => {
+            const idx = prev.findIndex(
+              (d) => d.device_id === reading.device_id
+            );
+            const updated: DeviceSummaryResponse = {
+              device_id: reading.device_id,
+              building_id: reading.building_id,
+              device_type: reading.device_type,
+              last_seen_unix_ms: reading.timestamp_unix_ms ?? Date.now(),
+              latest_reading: reading,
+            };
+            if (idx === -1) return [updated, ...prev];
+            const copy = [...prev];
+            copy[idx] = updated;
+            return copy;
+          }
+        );
       },
     });
-  }, []);
+  }, [queryClient]);
+
+  const devices = devicesQuery.data ?? [];
+  const readings = useMemo(
+    () => readingsQuery.data ?? [],
+    [readingsQuery.data]
+  );
+  const summary = summaryQuery.data;
+  const readiness = readinessQuery.data;
+  const loading = summaryQuery.isLoading || devicesQuery.isLoading;
+  const error = summaryQuery.error ?? devicesQuery.error ?? readingsQuery.error;
 
   const chartData = useMemo(
     () =>
@@ -159,7 +236,13 @@ export default function OnsiteHomePage() {
             <Activity className="size-3" />
             SSE {streamStatus}
           </Badge>
-          <Button variant="outline" size="sm" onClick={() => void loadData()}>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() =>
+              void queryClient.invalidateQueries({ queryKey: ["onsite"] })
+            }
+          >
             <RefreshCw data-icon="inline-start" />
             Refresh
           </Button>
@@ -194,7 +277,9 @@ export default function OnsiteHomePage() {
       {error && (
         <Alert variant="destructive">
           <AlertTitle>Error loading on-site data</AlertTitle>
-          <AlertDescription>{error}</AlertDescription>
+          <AlertDescription>
+            {error instanceof Error ? error.message : "Request failed"}
+          </AlertDescription>
         </Alert>
       )}
 
@@ -382,48 +467,12 @@ export default function OnsiteHomePage() {
               <CardTitle className="text-base">Recent Local Readings</CardTitle>
             </CardHeader>
             <CardContent>
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Time</TableHead>
-                    <TableHead>Device</TableHead>
-                    <TableHead className="text-right">Voltage</TableHead>
-                    <TableHead className="text-right">Current</TableHead>
-                    <TableHead className="text-right">Power</TableHead>
-                    <TableHead className="text-right">Energy</TableHead>
-                    <TableHead className="text-right">PF</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {readings.slice(0, 20).map((r, idx) => (
-                    <TableRow
-                      key={`${r.device_id}-${r.timestamp_unix_ms ?? idx}-${idx}`}
-                    >
-                      <TableCell className="text-xs text-muted-foreground">
-                        {formatTime(r.timestamp_unix_ms)}
-                      </TableCell>
-                      <TableCell className="font-medium">
-                        {r.device_id}
-                      </TableCell>
-                      <TableCell className="text-right">
-                        {r.voltage.toFixed(1)} V
-                      </TableCell>
-                      <TableCell className="text-right">
-                        {r.current.toFixed(2)} A
-                      </TableCell>
-                      <TableCell className="text-right">
-                        {r.active_power.toFixed(1)} W
-                      </TableCell>
-                      <TableCell className="text-right">
-                        {r.energy.toFixed(3)} kWh
-                      </TableCell>
-                      <TableCell className="text-right">
-                        {r.power_factor.toFixed(2)}
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
+              <DataTable
+                columns={readingColumns}
+                data={readings}
+                searchPlaceholder="Filter by device..."
+                pageSize={10}
+              />
             </CardContent>
           </Card>
         </TabsContent>
