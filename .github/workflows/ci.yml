@@ -4,9 +4,64 @@ on:
   pull_request:
     branches: [main]
 
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
+  changes:
+    name: Detect Changed Domains
+    runs-on: ubuntu-latest
+    outputs:
+      backend: ${{ steps.filter.outputs.backend }}
+      integration: ${{ steps.filter.outputs.integration }}
+      firmware: ${{ steps.filter.outputs.firmware }}
+      frontend: ${{ steps.filter.outputs.frontend }}
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Filter changed paths
+        id: filter
+        uses: dorny/paths-filter@v4
+        with:
+          filters: |
+            backend:
+              - 'src/**'
+              - 'tests/**'
+              - 'scripts/**'
+              - 'proto/**'
+              - 'alembic/**'
+              - 'pyproject.toml'
+              - 'poetry.lock'
+              - '.python-version'
+              - '.github/workflows/ci.yml'
+            integration:
+              - 'src/**'
+              - 'tests/integration/**'
+              - 'proto/**'
+              - 'alembic/**'
+              - 'pyproject.toml'
+              - 'poetry.lock'
+              - '.python-version'
+              - 'compose*.yaml'
+              - 'infrastructure/**'
+              - 'frontend/Dockerfile'
+              - 'frontend/Caddyfile'
+              - '.github/workflows/ci.yml'
+            firmware:
+              - 'firmware/**'
+              - '.github/workflows/ci.yml'
+            frontend:
+              - 'frontend/**'
+              - '.node-version'
+              - '.github/workflows/ci.yml'
+
   lint-and-typecheck:
     name: Lint, Type Check & Proto Verification
+    needs: changes
+    if: needs.changes.outputs.backend == 'true'
     runs-on: ubuntu-latest
 
     steps:
@@ -52,6 +107,8 @@ jobs:
 
   test-suite:
     name: Test Suite
+    needs: changes
+    if: needs.changes.outputs.backend == 'true'
     runs-on: ubuntu-latest
 
     steps:
@@ -91,6 +148,8 @@ jobs:
 
   container-integration:
     name: Container Integration Tests (Testcontainers)
+    needs: changes
+    if: needs.changes.outputs.integration == 'true'
     runs-on: ubuntu-latest
 
     steps:
@@ -130,6 +189,8 @@ jobs:
 
   firmware:
     name: Firmware Lint, Test & Build (PlatformIO)
+    needs: changes
+    if: needs.changes.outputs.firmware == 'true'
     runs-on: ubuntu-latest
 
     steps:
@@ -163,3 +224,65 @@ jobs:
 
       - name: Build ESP32 firmware
         run: pio run -d firmware/esp32-pzem004t -e esp32dev
+
+  frontend:
+    name: Frontend Lint, Type Check, Test & Build
+    needs: changes
+    if: needs.changes.outputs.frontend == 'true'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Set up Node.js from .node-version
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: ".node-version"
+          cache: "pnpm"
+          cache-dependency-path: "frontend/pnpm-lock.yaml"
+
+      - name: Install frontend dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Run lint, format, typecheck, and unit tests
+        run: pnpm check
+
+      - name: Build production PWA bundles
+        run: pnpm build
+
+  ci-status:
+    name: CI Status
+    needs:
+      [
+        changes,
+        lint-and-typecheck,
+        test-suite,
+        container-integration,
+        firmware,
+        frontend,
+      ]
+    if: always()
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check job outcomes
+        run: |
+          for result in \
+            "${{ needs.changes.result }}" \
+            "${{ needs.lint-and-typecheck.result }}" \
+            "${{ needs.test-suite.result }}" \
+            "${{ needs.container-integration.result }}" \
+            "${{ needs.firmware.result }}" \
+            "${{ needs.frontend.result }}"; do
+            if [ "$result" != "success" ] && [ "$result" != "skipped" ]; then
+              echo "Job failed or was cancelled: $result"
+              exit 1
+            fi
+          done
