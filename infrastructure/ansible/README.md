@@ -1,6 +1,6 @@
 # Site & Central Infrastructure as Code (Ansible)
 
-Idempotent Ansible roles and playbooks for bootstrapping Ubuntu/Debian hosts and deploying the `multi-building-energy-grpc` Site & Central production stacks:
+Idempotent Ansible roles and playbooks for bootstrapping Ubuntu/Debian hosts and deploying the `multi-building-energy-monitoring` (OyiVolt MBEM) Site & Central production stacks:
 - **Site (`[site]`)**: Building LAN server (`mqtt-broker`, `site-postgres`, `site-migrate`, `site-service`, `site-frontend`, `site-caddy`).
 - **Central (`[central]`)**: HQ / Multi-Building Platform (`central-postgres`, `central-migrate`, `central-service`, `central-frontend`, `central-caddy`).
 

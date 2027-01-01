@@ -69,7 +69,7 @@ USER appuser
 
 EXPOSE 50051 8000 8080
 
-LABEL org.opencontainers.image.source="https://github.com/OyiVolt/multi-building-energy-grpc"
+LABEL org.opencontainers.image.source="https://github.com/OyiVolt/multi-building-energy-monitoring"
 
 ENTRYPOINT ["/app/entrypoint.sh"]
 CMD ["help"]

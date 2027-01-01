@@ -1,21 +1,21 @@
-# Multi-Building Energy Monitoring — Python gRPC & ESP32 Lab
+# Multi-Building Energy Monitoring (OyiVolt MBEM)
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Python 3.14](https://img.shields.io/badge/Python-3.14-3776AB.svg?logo=python&logoColor=white)](https://www.python.org/)
-[![CI Pipeline](https://github.com/OyiVolt/multi-building-energy-grpc/actions/workflows/ci.yml/badge.svg)](https://github.com/OyiVolt/multi-building-energy-grpc/actions/workflows/ci.yml)
+[![CI Pipeline](https://github.com/OyiVolt/multi-building-energy-monitoring/actions/workflows/ci.yml/badge.svg)](https://github.com/OyiVolt/multi-building-energy-monitoring/actions/workflows/ci.yml)
 [![Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff/ruff)
 [![Pyrefly](https://img.shields.io/badge/Type%20Check-Pyrefly%20Strict-6f42c1.svg)](https://pyrefly.org/)
 
-An open-source **multi-building electrical energy monitoring** research & learning lab by **[OyiVolt](https://github.com/OyiVolt)** (IT & Electrical Engineering collaboration), exploring **gRPC in Python** (`grpc.aio`) with distributed **ESP32 + Peacefair PZEM-004T** sensor nodes.
+An open-source **Multi-Building Energy Monitoring (MBEM)** proof-of-concept system by **[OyiVolt](https://github.com/OyiVolt)** (IT & Electrical Engineering collaboration), connecting distributed **ESP32 + Peacefair PZEM-004T** sensor nodes, local building **Site** servers, and a **Central** multi-building platform—using **gRPC (HTTP/2)** instead of REST/HTTP for resilient Site-to-Central telemetry transfer and downlink control.
 
-### Experiment Context (Site & Central Topology)
+### Proof-of-Concept Scope (Site & Central Topology)
 
 This project models **two separate places/networks** with three physical tiers (`Sensor Node` → `Site` → `Central`):
 1. **Site — Building Local Network (`site-network`)**:
    - `ESP32 + PZEM-004T` **sensor nodes** publish electrical telemetry over **MQTT** (`devices/<id>/telemetry`).
-   - A local **Site Server** on the **same network** runs **Python FastAPI** (`site_service`) + **PostgreSQL** to ingest and store telemetry data locally, and pushes readings outbound over **gRPC**.
+   - A local **Site Server** on the **same network** runs **Python FastAPI** (`site_service`) + **PostgreSQL** to ingest and store telemetry data locally, serve a building LAN dashboard, and push readings outbound over **gRPC**.
 2. **Central — HQ / Multi-Building Platform (`central-network`)**:
-   - A **Central Service** (`central_service`) at company HQ or a remote data center receives telemetry over **gRPC** (`StreamTelemetry` / `ReportReadings`) from multiple Sites and exposes fleet APIs to **web / mobile client apps**.
+   - A **Central Service** (`central_service`) at company HQ or a remote data center receives telemetry over **gRPC** (`StreamTelemetry` / `ReportReadings`) from multiple Sites and exposes fleet APIs and dashboards to **web / mobile client apps**.
 
 > For the full Site & Central architecture breakdown, dual-Caddy reverse proxy setup, and sequence flows, see **[docs/architecture.md](docs/architecture.md)**.
 
@@ -46,7 +46,9 @@ This project models **two separate places/networks** with three physical tiers (
 - **Container Orchestration & Site/Central Ansible IaC**:
   - Multi-file Docker Compose (`compose.yaml`, `compose.override.yaml`, `compose.prod.yaml` with `site` / `central` profiles) plus Ansible roles and playbooks in [`infrastructure/ansible/`](infrastructure/ansible/README.md).
 
-### The six gRPC RPCs
+### Site-to-Central Transfer Protocol (gRPC over HTTP/2)
+
+Instead of polling or pushing JSON over REST/HTTP between buildings and HQ, Site-to-Central communication uses **gRPC (HTTP/2)** for persistent streaming, transactional outbox catch-up, and bidirectional downlink commands across NAT/firewalls:
 
 | RPC | Type | Direction | Meaning |
 |---|---|---|---|
@@ -303,7 +305,7 @@ Contributions, learning questions, and improvements are warmly welcomed!
 - **Contributing Guide**: See [CONTRIBUTING.md](CONTRIBUTING.md) for local setup, Protobuf stub generation, and CI checks (`ruff`, `pyrefly`, `pytest`).
 - **Code of Conduct**: Please read our [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) to help keep this space welcoming for learners.
 - **Security Policy**: Found a vulnerability? See [SECURITY.md](SECURITY.md) for responsible private reporting instructions.
-- **Questions & Ideas**: Start a conversation in [GitHub Discussions](https://github.com/OyiVolt/multi-building-energy-grpc/discussions) or open an issue using our [Issue Templates](https://github.com/OyiVolt/multi-building-energy-grpc/issues/new/choose).
+- **Questions & Ideas**: Start a conversation in [GitHub Discussions](https://github.com/OyiVolt/multi-building-energy-monitoring/discussions) or open an issue using our [Issue Templates](https://github.com/OyiVolt/multi-building-energy-monitoring/issues/new/choose).
 
 ---
 
@@ -317,14 +319,14 @@ If you use this project in your own implementation, coursework, blog post, video
 
 - **Quick Mention (Markdown / README / Blog)**:
   ```markdown
-  Built with / inspired by [Multi-Building Energy Monitoring (Python gRPC & ESP32 Lab)](https://github.com/OyiVolt/multi-building-energy-grpc) by [OyiVolt](https://github.com/OyiVolt) (MIT License).
+  Built with / inspired by [Multi-Building Energy Monitoring (OyiVolt MBEM)](https://github.com/OyiVolt/multi-building-energy-monitoring) by [OyiVolt](https://github.com/OyiVolt) (MIT License).
   ```
 - **Academic / Formal Citation**: GitHub automatically generates APA and BibTeX citations via the **"Cite this repository"** button in the sidebar (powered by [`CITATION.cff`](CITATION.cff)):
   ```bibtex
-  @software{oyivolt_multi_building_energy_grpc,
+  @software{oyivolt_multi_building_energy_monitoring,
     author  = {OyiVolt and Dinata, Farrel Augusta},
-    title   = {Multi-Building Energy Monitoring — Python gRPC & ESP32 Lab},
-    url     = {https://github.com/OyiVolt/multi-building-energy-grpc},
+    title   = {Multi-Building Energy Monitoring (OyiVolt MBEM)},
+    url     = {https://github.com/OyiVolt/multi-building-energy-monitoring},
     license = {MIT}
   }
   ```

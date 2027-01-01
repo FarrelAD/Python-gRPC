@@ -1,5 +1,5 @@
 name: Bug Report
-description: Report a bug or unexpected behavior in Python-gRPC
+description: Report a bug or unexpected behavior in OyiVolt MBEM
 title: "[Bug]: "
 labels: ["bug"]
 body:
@@ -13,8 +13,9 @@ body:
       label: Affected Component
       description: Which part of the 2-site stack is affected?
       options:
-        - "Place 1: onsite_fastapi"
-        - "Place 2: external_service"
+        - "Site Service (site_service)"
+        - "Central Service (central_service)"
+        - "Frontend Dashboards (frontend/apps/site & central)"
         - "Sensor Node (mqtt_sensor_node)"
         - "ESP32 Firmware (firmware/esp32-pzem004t)"
         - "Docker Compose / Infrastructure (Caddy, Mosquitto, Ansible)"

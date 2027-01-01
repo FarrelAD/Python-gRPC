@@ -1,6 +1,6 @@
 # ESP32-D0WD-V3 + PZEM-004T Edge Firmware (PlatformIO)
 
-Real hardware edge node for the Python gRPC telemetry pipeline. Reads electrical metrics from a **Peacefair PZEM-004T v3.0** over `Serial2` (Modbus RTU) and publishes JSON readings to an authenticated MQTT broker on `devices/<DEVICE_ID>/telemetry`.
+Real hardware edge node for the OyiVolt MBEM (Multi-Building Energy Monitoring) system. Reads electrical metrics from a **Peacefair PZEM-004T v3.0** over `Serial2` (Modbus RTU) and publishes JSON readings to an authenticated MQTT broker on `devices/<DEVICE_ID>/telemetry`.
 
 ## Wiring (ESP32-D0WD-V3 ↔ PZEM-004T v3.0)
 
