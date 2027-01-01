@@ -1,8 +1,10 @@
+import { mockApiPlugin } from "@oyivolt/shared/mock/vite-mock-plugin";
 import { reactRouter } from "@react-router/dev/vite";
 import tailwindcss from "@tailwindcss/vite";
 import { defineConfig, type ProxyOptions } from "vite";
 import { VitePWA } from "vite-plugin-pwa";
 
+const useMockApi = process.env.VITE_MOCK_API === "true";
 const apiTarget = process.env.VITE_API_TARGET ?? "http://127.0.0.1:8080";
 
 const proxyConfig: ProxyOptions = {
@@ -26,6 +28,7 @@ export default defineConfig({
   plugins: [
     tailwindcss(),
     reactRouter(),
+    ...(useMockApi ? [mockApiPlugin({ site: "place2" })] : []),
     VitePWA({
       registerType: "autoUpdate",
       outDir: "build/client",
@@ -73,10 +76,12 @@ export default defineConfig({
   resolve: {
     tsconfigPaths: true,
   },
-  server: {
-    proxy: {
-      "/api": proxyConfig,
-      "/health": proxyConfig,
-    },
-  },
+  server: useMockApi
+    ? undefined
+    : {
+        proxy: {
+          "/api": proxyConfig,
+          "/health": proxyConfig,
+        },
+      },
 });

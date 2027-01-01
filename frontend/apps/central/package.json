@@ -5,6 +5,7 @@
   "scripts": {
     "build": "react-router build",
     "dev": "react-router dev --port 5173",
+    "dev:mock": "cross-env VITE_MOCK_API=true react-router dev --port 5173",
     "typecheck": "react-router typegen && tsc"
   },
   "dependencies": {

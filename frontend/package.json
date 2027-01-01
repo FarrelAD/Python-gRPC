@@ -9,7 +9,9 @@
   },
   "scripts": {
     "dev:onsite": "pnpm --filter @oyivolt/onsite dev",
+    "dev:onsite:mock": "pnpm --filter @oyivolt/onsite dev:mock",
     "dev:central": "pnpm --filter @oyivolt/central dev",
+    "dev:central:mock": "pnpm --filter @oyivolt/central dev:mock",
     "build": "pnpm --filter @oyivolt/onsite build && pnpm --filter @oyivolt/central build",
     "build:onsite": "pnpm --filter @oyivolt/onsite build",
     "build:central": "pnpm --filter @oyivolt/central build",
@@ -23,6 +25,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "cross-env": "^10.1.0",
     "eslint": "^10.17.0",
     "eslint-config-prettier": "^10.3.0",
     "eslint-plugin-react-hooks": "^7.1.1",
