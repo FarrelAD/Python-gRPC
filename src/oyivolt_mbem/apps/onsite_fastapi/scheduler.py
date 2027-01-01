@@ -2,28 +2,47 @@
 
 from __future__ import annotations
 
+from oyivolt_mbem.apps.onsite_fastapi.config import OnsiteSettings
 from oyivolt_mbem.apps.onsite_fastapi.grpc_forwarder import GrpcOutboundForwarder
-from oyivolt_mbem.apps.onsite_fastapi.user_sync import OnsiteUserSyncWorker
+from oyivolt_mbem.apps.onsite_fastapi.user_sync import (
+    derive_external_http_url,
+    run_onsite_user_sync,
+)
 from oyivolt_mbem.core.common.scheduler import AppScheduler
+from oyivolt_mbem.core.common.user_store import UserStore
 
 
 def register_onsite_jobs(
     scheduler: AppScheduler,
     *,
-    user_sync: OnsiteUserSyncWorker | None = None,
-    user_sync_interval_s: float = 60.0,
+    cfg: OnsiteSettings,
+    user_store: UserStore,
     forwarder: GrpcOutboundForwarder | None = None,
-    outbox_catchup_interval_s: float = 60.0,
 ) -> None:
     """Register Place 1 periodic jobs onto the shared AppScheduler."""
-    if user_sync is not None:
+    sync_url = derive_external_http_url(
+        cfg.external_http_url,
+        cfg.external_grpc_target,
+        tls_enabled=cfg.external_grpc_tls,
+    )
+    if sync_url and cfg.auth_jwt_secret:
         # Jitter avoids synchronized bursts across buildings; run_on_startup syncs immediately.
-        jitter_s = min(5, max(1, int(user_sync_interval_s // 10)))
+        jitter_s = min(5, max(1, int(cfg.user_sync_interval_s // 10)))
+
+        async def _sync_users_job() -> None:
+            await run_onsite_user_sync(
+                external_http_url=sync_url,
+                building_id=cfg.building_id,
+                user_store=user_store,
+                auth_token=cfg.external_grpc_auth_token,
+                ca_cert_path=cfg.external_grpc_ca_cert,
+            )
+
         scheduler.register_interval(
-            user_sync.run_scheduled_sync,
+            _sync_users_job,
             job_id="onsite_user_sync",
             name="Sync authorized users from Place 2",
-            seconds=user_sync_interval_s,
+            seconds=cfg.user_sync_interval_s,
             jitter_s=jitter_s,
             run_on_startup=True,
         )
@@ -33,24 +52,22 @@ def register_onsite_jobs(
             forwarder.flush_outbox_if_connected,
             job_id="grpc_outbox_catchup",
             name="Safety-net flush of stranded gRPC outbox rows",
-            seconds=outbox_catchup_interval_s,
+            seconds=cfg.grpc_outbox_catchup_interval_s,
         )
 
 
 def create_onsite_scheduler(
     *,
-    user_sync: OnsiteUserSyncWorker | None = None,
-    user_sync_interval_s: float = 60.0,
+    cfg: OnsiteSettings,
+    user_store: UserStore,
     forwarder: GrpcOutboundForwarder | None = None,
-    outbox_catchup_interval_s: float = 60.0,
 ) -> AppScheduler:
     """Create and configure the AppScheduler for Place 1 periodic jobs."""
     scheduler = AppScheduler()
     register_onsite_jobs(
         scheduler,
-        user_sync=user_sync,
-        user_sync_interval_s=user_sync_interval_s,
+        cfg=cfg,
+        user_store=user_store,
         forwarder=forwarder,
-        outbox_catchup_interval_s=outbox_catchup_interval_s,
     )
     return scheduler

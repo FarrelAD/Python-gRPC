@@ -1,4 +1,4 @@
-"""Scheduled REST user-snapshot sync worker for Place 1 On-Site FastAPI."""
+"""Scheduled REST user-snapshot sync job for Place 1 On-Site FastAPI."""
 
 from __future__ import annotations
 
@@ -36,88 +36,62 @@ def derive_external_http_url(
     return f"http://{host}:8080"
 
 
-class OnsiteUserSyncWorker:
-    """Pulls authorized user snapshots from Place 2 over REST for offline-resilient login."""
+async def sync_onsite_users(
+    *,
+    external_http_url: str,
+    building_id: str,
+    user_store: UserStore,
+    auth_token: str | None = None,
+    ca_cert_path: str | None = None,
+    transport: httpx.AsyncBaseTransport | None = None,
+) -> int:
+    """Fetch user records from Place 2 over REST and upsert them into the local store."""
+    headers = {"Accept": "application/json"}
+    if auth_token:
+        headers["Authorization"] = f"Bearer {auth_token}"
 
-    def __init__(
-        self,
-        *,
-        external_http_url: str,
-        building_id: str,
-        user_store: UserStore,
-        auth_token: str | None = None,
-        ca_cert_path: str | None = None,
-        interval_s: float = 60.0,
-        transport: httpx.AsyncBaseTransport | None = None,
-    ) -> None:
-        self._base_url = external_http_url.rstrip("/")
-        self._building_id = building_id
-        self._user_store = user_store
-        self._auth_token = auth_token
-        self._ca_cert_path = ca_cert_path
-        self.interval_s = interval_s
-        self._transport = transport
-        self._client: httpx.AsyncClient | None = None
-
-    def _build_client(self) -> httpx.AsyncClient:
-        verify: str | bool = self._ca_cert_path if self._ca_cert_path else True
-        return httpx.AsyncClient(
-            base_url=self._base_url,
-            timeout=5.0,
-            verify=verify,
-            transport=self._transport,
+    verify: str | bool = ca_cert_path if ca_cert_path else True
+    async with httpx.AsyncClient(
+        base_url=external_http_url.rstrip("/"),
+        timeout=5.0,
+        verify=verify,
+        transport=transport,
+    ) as client:
+        resp = await client.get(
+            "/api/internal/users-sync",
+            params={"building_id": building_id},
+            headers=headers,
         )
+        resp.raise_for_status()
+        raw = resp.json()
 
-    async def open(self) -> None:
-        """Open the shared HTTP client for scheduled sync runs."""
-        if self._client is None:
-            self._client = self._build_client()
+    records = [UserRecord.model_validate(item) for item in raw]
+    return await user_store.sync_users(records)
 
-    async def close(self) -> None:
-        """Close the shared HTTP client."""
-        if self._client is not None:
-            await self._client.aclose()
-            self._client = None
 
-    async def _fetch_sync_payload(self) -> list[UserRecord]:
-        headers = {"Accept": "application/json"}
-        if self._auth_token:
-            headers["Authorization"] = f"Bearer {self._auth_token}"
-
-        if self._client is not None:
-            resp = await self._client.get(
-                "/api/internal/users-sync",
-                params={"building_id": self._building_id},
-                headers=headers,
-            )
-            resp.raise_for_status()
-            raw = resp.json()
-        else:
-            async with self._build_client() as client:
-                resp = await client.get(
-                    "/api/internal/users-sync",
-                    params={"building_id": self._building_id},
-                    headers=headers,
-                )
-                resp.raise_for_status()
-                raw = resp.json()
-        return [UserRecord.model_validate(item) for item in raw]
-
-    async def sync_once(self) -> int:
-        """Fetch user records from Place 2 and upsert them into the local store."""
-        records = await self._fetch_sync_payload()
-        return await self._user_store.sync_users(records)
-
-    async def run_scheduled_sync(self) -> None:
-        """Execute one scheduled sync, logging warnings on transient failures."""
-        try:
-            count = await self.sync_once()
-            logger.debug(
-                "Synced %d user(s) for building %s from Place 2",
-                count,
-                self._building_id,
-            )
-        except Exception as exc:
-            logger.warning(
-                "User sync from Place 2 failed (using cached users): %s", exc
-            )
+async def run_onsite_user_sync(
+    *,
+    external_http_url: str,
+    building_id: str,
+    user_store: UserStore,
+    auth_token: str | None = None,
+    ca_cert_path: str | None = None,
+    transport: httpx.AsyncBaseTransport | None = None,
+) -> None:
+    """Execute one scheduled user sync, logging warnings on transient failures."""
+    try:
+        count = await sync_onsite_users(
+            external_http_url=external_http_url,
+            building_id=building_id,
+            user_store=user_store,
+            auth_token=auth_token,
+            ca_cert_path=ca_cert_path,
+            transport=transport,
+        )
+        logger.debug(
+            "Synced %d user(s) for building %s from Place 2",
+            count,
+            building_id,
+        )
+    except Exception as exc:
+        logger.warning("User sync from Place 2 failed (using cached users): %s", exc)

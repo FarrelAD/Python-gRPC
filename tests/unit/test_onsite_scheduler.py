@@ -1,4 +1,4 @@
-"""Unit tests for the Place 1 APScheduler integration and user sync worker."""
+"""Unit tests for the Place 1 APScheduler integration and scheduled jobs."""
 
 from __future__ import annotations
 
@@ -8,26 +8,33 @@ from oyivolt_mbem.apps.onsite_fastapi.app import create_app
 from oyivolt_mbem.apps.onsite_fastapi.config import OnsiteSettings
 from oyivolt_mbem.apps.onsite_fastapi.grpc_forwarder import GrpcOutboundForwarder
 from oyivolt_mbem.apps.onsite_fastapi.scheduler import create_onsite_scheduler
-from oyivolt_mbem.apps.onsite_fastapi.user_sync import OnsiteUserSyncWorker
+from oyivolt_mbem.apps.onsite_fastapi.user_sync import run_onsite_user_sync
 from oyivolt_mbem.core.common.user_store import InMemoryUserStore
 from oyivolt_mbem.core.storage import InMemoryTelemetryRepository
 from oyivolt_mbem.proto import pzem_004t_pb2
 
 
-def test_create_onsite_scheduler_without_user_sync() -> None:
-    scheduler = create_onsite_scheduler(user_sync=None)
+def test_create_onsite_scheduler_without_jobs() -> None:
+    scheduler = create_onsite_scheduler(
+        cfg=OnsiteSettings(
+            external_http_url=None,
+            external_grpc_target=None,
+            auth_jwt_secret=None,
+        ),
+        user_store=InMemoryUserStore(),
+    )
     assert scheduler.get_jobs() == []
 
 
 def test_create_onsite_scheduler_registers_user_sync_job() -> None:
-    store = InMemoryUserStore()
-    worker = OnsiteUserSyncWorker(
-        external_http_url="https://cloud.example.com",
-        building_id="BLDG-01",
-        user_store=store,
-        interval_s=30.0,
+    scheduler = create_onsite_scheduler(
+        cfg=OnsiteSettings(
+            external_http_url="https://cloud.example.com",
+            auth_jwt_secret="test-secret-key-for-unit-test-only",
+            user_sync_interval_s=30.0,
+        ),
+        user_store=InMemoryUserStore(),
     )
-    scheduler = create_onsite_scheduler(user_sync=worker, user_sync_interval_s=30.0)
     jobs = scheduler.get_jobs()
     assert len(jobs) == 1
     job = jobs[0]
@@ -36,23 +43,17 @@ def test_create_onsite_scheduler_registers_user_sync_job() -> None:
     assert job.coalesce is True
 
 
-async def test_user_sync_run_scheduled_sync_swallows_transient_errors() -> None:
+async def test_run_onsite_user_sync_swallows_transient_errors() -> None:
     def _failing_handler(request: httpx.Request) -> httpx.Response:
         raise httpx.ConnectError("Place 2 unreachable", request=request)
 
-    store = InMemoryUserStore()
-    worker = OnsiteUserSyncWorker(
+    # Should log a warning and not raise into APScheduler
+    await run_onsite_user_sync(
         external_http_url="https://cloud.example.com",
         building_id="BLDG-01",
-        user_store=store,
+        user_store=InMemoryUserStore(),
         transport=httpx.MockTransport(_failing_handler),
     )
-    await worker.open()
-    try:
-        # Should log a warning and not raise into APScheduler
-        await worker.run_scheduled_sync()
-    finally:
-        await worker.close()
 
 
 async def test_onsite_app_lifespan_starts_and_stops_scheduler() -> None:
@@ -80,8 +81,14 @@ def test_create_onsite_scheduler_registers_outbox_catchup_when_forwarder_present
 ):
     forwarder = GrpcOutboundForwarder("127.0.0.1:50051", building_id="BLDG-01")
     scheduler = create_onsite_scheduler(
+        cfg=OnsiteSettings(
+            external_http_url=None,
+            external_grpc_target=None,
+            auth_jwt_secret=None,
+            grpc_outbox_catchup_interval_s=45.0,
+        ),
+        user_store=InMemoryUserStore(),
         forwarder=forwarder,
-        outbox_catchup_interval_s=45.0,
     )
     job = scheduler.get_job("grpc_outbox_catchup")
     assert job is not None

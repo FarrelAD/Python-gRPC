@@ -288,10 +288,10 @@ def test_derive_external_http_url_handles_explicit_local_and_tls() -> None:
     assert derive_external_http_url(None, None) is None
 
 
-async def test_onsite_user_sync_worker_uses_async_httpx() -> None:
+async def test_onsite_user_sync_uses_async_httpx() -> None:
     import httpx
 
-    from oyivolt_mbem.apps.onsite_fastapi.user_sync import OnsiteUserSyncWorker
+    from oyivolt_mbem.apps.onsite_fastapi.user_sync import sync_onsite_users
     from oyivolt_mbem.core.common.auth import hash_password
     from oyivolt_mbem.core.common.user_store import InMemoryUserStore
 
@@ -315,14 +315,13 @@ async def test_onsite_user_sync_worker_uses_async_httpx() -> None:
         )
 
     store = InMemoryUserStore()
-    worker = OnsiteUserSyncWorker(
+    synced = await sync_onsite_users(
         external_http_url="https://cloud.example.com",
         building_id="BLDG-01",
         user_store=store,
         auth_token="sync-token",
         transport=httpx.MockTransport(_handler),
     )
-    synced = await worker.sync_once()
     assert synced == 1
     assert captured_auth == ["Bearer sync-token"]
     assert captured_query == [

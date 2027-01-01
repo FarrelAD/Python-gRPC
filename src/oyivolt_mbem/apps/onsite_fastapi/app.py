@@ -25,10 +25,6 @@ from oyivolt_mbem.apps.onsite_fastapi.routers import (
     telemetry_router,
 )
 from oyivolt_mbem.apps.onsite_fastapi.scheduler import create_onsite_scheduler
-from oyivolt_mbem.apps.onsite_fastapi.user_sync import (
-    OnsiteUserSyncWorker,
-    derive_external_http_url,
-)
 from oyivolt_mbem.core.common.auth import make_api_auth_dependency
 from oyivolt_mbem.core.common.auth_router import make_auth_router
 from oyivolt_mbem.core.common.errors import register_exception_handlers
@@ -106,31 +102,10 @@ def create_app(app_settings: OnsiteSettings | None = None) -> FastAPI:
             )
             mqtt_consumer.start()
 
-        sync_url = derive_external_http_url(
-            cfg.external_http_url,
-            cfg.external_grpc_target,
-            tls_enabled=cfg.external_grpc_tls,
-        )
-        user_sync: OnsiteUserSyncWorker | None = (
-            OnsiteUserSyncWorker(
-                external_http_url=sync_url,
-                building_id=cfg.building_id,
-                user_store=user_store,
-                auth_token=cfg.external_grpc_auth_token,
-                ca_cert_path=cfg.external_grpc_ca_cert,
-                interval_s=cfg.user_sync_interval_s,
-            )
-            if sync_url and cfg.auth_jwt_secret
-            else None
-        )
-        if user_sync is not None:
-            await user_sync.open()
-
         scheduler = create_onsite_scheduler(
-            user_sync=user_sync,
-            user_sync_interval_s=cfg.user_sync_interval_s,
+            cfg=cfg,
+            user_store=user_store,
             forwarder=forwarder,
-            outbox_catchup_interval_s=cfg.grpc_outbox_catchup_interval_s,
         )
         scheduler.start()
 
@@ -153,8 +128,6 @@ def create_app(app_settings: OnsiteSettings | None = None) -> FastAPI:
             await scheduler.shutdown(wait=False)
             if mqtt_consumer is not None:
                 mqtt_consumer.stop()
-            if user_sync is not None:
-                await user_sync.close()
             if forwarder is not None:
                 await forwarder.stop()
             await user_store.close()
