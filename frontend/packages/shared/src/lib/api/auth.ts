@@ -1,12 +1,14 @@
 import {
   AuthenticatedUserSchema,
   AuthStatusSchema,
+  ChangePasswordResponseSchema,
   LoginResponseSchema,
   ReadinessResponseSchema,
 } from "../schemas";
 import type {
   AuthenticatedUser,
   AuthStatusResponse,
+  ChangePasswordResponse,
   LoginResponse,
   ReadinessResponse,
 } from "../types";
@@ -32,4 +34,21 @@ export function loginWithCredentials(
 
 export function fetchCurrentUser(): Promise<AuthenticatedUser> {
   return requestJson("/api/auth/me", AuthenticatedUserSchema);
+}
+
+export function changeOwnPassword(
+  currentPassword: string,
+  newPassword: string
+): Promise<ChangePasswordResponse> {
+  return requestJson(
+    "/api/auth/change-password",
+    ChangePasswordResponseSchema,
+    {
+      method: "POST",
+      body: JSON.stringify({
+        current_password: currentPassword,
+        new_password: newPassword,
+      }),
+    }
+  );
 }

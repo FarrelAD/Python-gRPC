@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { LayoutDashboard, Settings, Users } from "lucide-react";
+import { LayoutDashboard, Settings, User, Users } from "lucide-react";
 
 import {
   AppShell,
@@ -15,6 +15,7 @@ export function CentralShell({ children }: { children: ReactNode }) {
     ...(user?.role === "admin"
       ? [{ to: "/admin/users", label: "Users", icon: Users }]
       : []),
+    { to: "/profile", label: "Profile", icon: User },
     { to: "/settings", label: "Settings", icon: Settings },
   ];
 

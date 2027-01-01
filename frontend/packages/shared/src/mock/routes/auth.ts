@@ -57,5 +57,39 @@ export const handleAuthRoutes: MockRouteHandler = async (ctx) => {
     return true;
   }
 
+  if (ctx.path === "/api/auth/change-password" && ctx.method === "POST") {
+    const user = requireMockUser(ctx);
+    if (!user) return true;
+    if (ctx.site === "place1") {
+      sendJson(ctx.res, 403, {
+        detail: "Password changes must be performed on the Central portal",
+      });
+      return true;
+    }
+
+    const body = await readJsonBody(ctx.req);
+    const currentPassword = String(body.current_password ?? "");
+    const newPassword = String(body.new_password ?? "");
+    const rec = ctx.state.users.get(user.username);
+    if (!rec || !rec.is_active) {
+      sendJson(ctx.res, 404, { detail: "User account not found" });
+      return true;
+    }
+    if (rec.password !== currentPassword) {
+      sendJson(ctx.res, 401, { detail: "Current password is incorrect" });
+      return true;
+    }
+    if (newPassword.length < 4) {
+      sendJson(ctx.res, 422, {
+        detail: "New password must be at least 4 characters",
+      });
+      return true;
+    }
+
+    ctx.state.users.set(user.username, { ...rec, password: newPassword });
+    sendJson(ctx.res, 200, { updated: true });
+    return true;
+  }
+
   return false;
 };

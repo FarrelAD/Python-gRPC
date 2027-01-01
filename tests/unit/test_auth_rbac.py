@@ -203,3 +203,65 @@ def test_onsite_login_with_synced_users() -> None:
             json={"username": "mgr_bldg2", "password": "mgr-password"},
         )
         assert bm_res.status_code == 403
+
+        # Password change is rejected on Place 1
+        chg_p1 = client.post(
+            "/api/auth/change-password",
+            headers={"Authorization": f"Bearer {token}"},
+            json={
+                "current_password": "tech-password",
+                "new_password": "new-tech-password",
+            },
+        )
+        assert chg_p1.status_code == 403
+
+
+def test_change_own_password_place2() -> None:
+    cfg = ExternalSettings(
+        auth_jwt_secret="test-jwt-secret",
+        auth_admin_password="admin-password",
+    )
+    app = create_external_app(cfg)
+    with TestClient(app) as client:
+        login = client.post(
+            "/api/auth/login",
+            json={"username": "admin", "password": "admin-password"},
+        )
+        assert login.status_code == 200
+        token = login.json()["access_token"]
+
+        wrong = client.post(
+            "/api/auth/change-password",
+            headers={"Authorization": f"Bearer {token}"},
+            json={
+                "current_password": "wrong-password",
+                "new_password": "new-admin-password",
+            },
+        )
+        assert wrong.status_code == 401
+
+        ok = client.post(
+            "/api/auth/change-password",
+            headers={"Authorization": f"Bearer {token}"},
+            json={
+                "current_password": "admin-password",
+                "new_password": "new-admin-password",
+            },
+        )
+        assert ok.status_code == 200
+        assert ok.json() == {"updated": True}
+
+        assert (
+            client.post(
+                "/api/auth/login",
+                json={"username": "admin", "password": "admin-password"},
+            ).status_code
+            == 401
+        )
+        assert (
+            client.post(
+                "/api/auth/login",
+                json={"username": "admin", "password": "new-admin-password"},
+            ).status_code
+            == 200
+        )

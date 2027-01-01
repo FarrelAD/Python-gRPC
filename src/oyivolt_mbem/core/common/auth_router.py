@@ -1,7 +1,5 @@
 """Shared authentication endpoints (/api/auth/status, /login, /me) for Place 1 and Place 2."""
 
-from __future__ import annotations
-
 from collections.abc import Callable
 from typing import Annotated
 
@@ -11,8 +9,10 @@ from pydantic import BaseModel, Field
 from oyivolt_mbem.core.common.auth import (
     AuthenticatedUser,
     SiteType,
+    UserRecord,
     can_access_site,
     create_access_token,
+    hash_password,
     verify_password,
 )
 from oyivolt_mbem.core.common.user_store import UserStore
@@ -40,6 +40,19 @@ class AuthStatusResponse(BaseModel):
     auth_required: bool
     site: SiteType
     building_id: str | None = None
+
+
+class ChangePasswordRequest(BaseModel):
+    """Request body for changing the authenticated user's own password."""
+
+    current_password: str = Field(min_length=1)
+    new_password: str = Field(min_length=4, max_length=256)
+
+
+class ChangePasswordResponse(BaseModel):
+    """Confirmation payload after a password update."""
+
+    updated: bool = True
 
 
 def make_auth_router(
@@ -106,5 +119,38 @@ def make_auth_router(
         user: Annotated[AuthenticatedUser, Depends(auth_dep)],
     ) -> AuthenticatedUser:
         return user
+
+    @router.post("/change-password", response_model=ChangePasswordResponse)
+    async def change_password(
+        request: Request,
+        body: ChangePasswordRequest,
+        user: Annotated[AuthenticatedUser, Depends(auth_dep)],
+    ) -> ChangePasswordResponse:
+        if site == "place1":
+            raise HTTPException(
+                status_code=403,
+                detail="Password changes must be performed on the Central portal",
+            )
+
+        user_store: UserStore = request.app.state.user_store
+        record = await user_store.get_user(user.username)
+        if record is None or not record.is_active:
+            raise HTTPException(status_code=404, detail="User account not found")
+        if not verify_password(body.current_password, record.password_hash):
+            raise HTTPException(
+                status_code=401,
+                detail="Current password is incorrect",
+            )
+
+        await user_store.upsert_user(
+            UserRecord(
+                username=record.username,
+                role=record.role,
+                allowed_buildings=record.allowed_buildings,
+                is_active=record.is_active,
+                password_hash=hash_password(body.new_password),
+            )
+        )
+        return ChangePasswordResponse(updated=True)
 
     return router

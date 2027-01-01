@@ -10,6 +10,7 @@ import { dispatchMockRequest } from "../../mock/vite-mock-plugin";
 import {
   BuildingCommandResponseSchema,
   BuildingSummarySchema,
+  ChangePasswordResponseSchema,
   DeviceSummarySchema,
   LoginResponseSchema,
   ReadinessResponseSchema,
@@ -151,5 +152,33 @@ describe("Modular Vite mock routes", () => {
   it("returns unhandled=false for unknown routes so router can passthrough or 501", async () => {
     const out = await runMock("place1", "GET", "/api/unimplemented-endpoint");
     expect(out.handled).toBe(false);
+  });
+
+  it("handles POST /api/auth/change-password on place2 and rejects place1", async () => {
+    const p1Login = await runMock("place1", "POST", "/api/auth/login", {
+      body: { username: "tech", password: "tech" },
+    });
+    const p1Token = LoginResponseSchema.parse(p1Login.body).access_token;
+    const p1Change = await runMock(
+      "place1",
+      "POST",
+      "/api/auth/change-password",
+      {
+        token: p1Token,
+        body: { current_password: "tech", new_password: "new-tech-password" },
+      }
+    );
+    expect(p1Change.status).toBe(403);
+
+    const p2Login = await runMock("place2", "POST", "/api/auth/login", {
+      body: { username: "company", password: "company" },
+    });
+    const p2Token = LoginResponseSchema.parse(p2Login.body).access_token;
+    const ok = await runMock("place2", "POST", "/api/auth/change-password", {
+      token: p2Token,
+      body: { current_password: "company", new_password: "new-company-pw" },
+    });
+    expect(ok.status).toBe(200);
+    expect(ChangePasswordResponseSchema.parse(ok.body).updated).toBe(true);
   });
 });

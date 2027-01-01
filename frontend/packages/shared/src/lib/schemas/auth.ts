@@ -32,3 +32,7 @@ export const ReadinessResponseSchema = z.object({
   status: z.enum(["ready", "degraded", "not_ready"]),
   checks: z.record(z.string(), z.string()),
 });
+
+export const ChangePasswordResponseSchema = z.object({
+  updated: z.boolean(),
+});

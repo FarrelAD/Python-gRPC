@@ -18,6 +18,7 @@
     "./mock/vite-mock-plugin": "./src/mock/vite-mock-plugin.ts",
     "./components/app-shell": "./src/components/app-shell.tsx",
     "./components/login-form": "./src/components/login-form.tsx",
+    "./components/profile-view": "./src/components/profile-view.tsx",
     "./components/data-table": "./src/components/data-table.tsx",
     "./components/error-state": "./src/components/error-state.tsx",
     "./components/ui/*": "./src/components/ui/*.tsx"
