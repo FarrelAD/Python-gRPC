@@ -109,7 +109,7 @@ importers:
         specifier: ^7.4.1
         version: 7.4.1
 
-  apps/onsite:
+  apps/site:
     dependencies:
       '@base-ui/react':
         specifier: ^1.4.0
