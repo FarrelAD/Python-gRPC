@@ -116,7 +116,9 @@ describe("Modular Vite mock routes", () => {
     });
     const token = LoginResponseSchema.parse(login.body).access_token;
 
-    const users = await runMock("central", "GET", "/api/admin/users", { token });
+    const users = await runMock("central", "GET", "/api/admin/users", {
+      token,
+    });
     expect(z.array(UserSummarySchema).parse(users.body).length).toBe(4);
 
     const bldgs = await runMock("central", "GET", "/api/buildings", { token });

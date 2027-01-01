@@ -132,8 +132,8 @@ export default function CentralHomePage() {
             Fleet Overview
           </h1>
           <p className="text-sm text-muted-foreground">
-            Multi-building electrical telemetry aggregated via gRPC from Site nodes
-            sites.
+            Multi-building electrical telemetry aggregated via gRPC from Site
+            nodes sites.
           </p>
         </div>
 

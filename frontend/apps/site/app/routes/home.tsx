@@ -255,8 +255,7 @@ export default function OnsiteHomePage() {
             {buildingLabel} — Local Monitor
           </h1>
           <p className="text-sm text-muted-foreground">
-            Site LAN telemetry (MQTT &rarr; PostgreSQL &rarr; gRPC
-            forwarder).
+            Site LAN telemetry (MQTT &rarr; PostgreSQL &rarr; gRPC forwarder).
           </p>
         </div>
 
