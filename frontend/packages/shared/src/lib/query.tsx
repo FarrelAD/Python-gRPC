@@ -7,7 +7,6 @@ import {
   useMutation,
   useQuery,
   useQueryClient,
-  type FetchQueryOptions,
   type QueryKey,
 } from "@tanstack/react-query";
 
@@ -54,7 +53,7 @@ export const queryClient = new QueryClient({
 
 /**
  * Non-throwing prefetch helper for React Router clientLoaders.
- * Uses ensureQueryData (non-deprecated) and swallows errors so the route can
+ * Uses queryClient.query (non-deprecated) and swallows errors so the route can
  * render its error/offline UI via useQuery.
  */
 export async function prefetchRouteQuery<
@@ -63,9 +62,17 @@ export async function prefetchRouteQuery<
   TData = TQueryFnData,
   TQueryKey extends QueryKey = QueryKey,
 >(
-  options: FetchQueryOptions<TQueryFnData, TError, TData, TQueryKey>
+  options: Parameters<
+    typeof queryClient.query<
+      TQueryFnData,
+      TError,
+      TData,
+      TQueryFnData,
+      TQueryKey
+    >
+  >[0]
 ): Promise<void> {
-  await queryClient.ensureQueryData(options).catch(() => undefined);
+  await queryClient.query(options).catch(() => undefined);
 }
 
 export function QueryProvider({ children }: { children: ReactNode }) {
