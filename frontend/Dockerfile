@@ -1,4 +1,4 @@
-# Multi-stage build for @oyivolt/onsite or @oyivolt/central React Router v7 PWA
+# Multi-stage build for @oyivolt/onsite or @oyivolt/central React Router v8 PWA
 ARG NODE_VERSION=26
 FROM node:${NODE_VERSION}-alpine AS build
 

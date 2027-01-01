@@ -292,8 +292,8 @@ services:
       building-local:
     restart: unless-stopped
 
-  frontend:
-    image: ${IMAGE_NAME:-oyivolt-mbem}-frontend:${IMAGE_TAG:-latest}
+  external-frontend:
+    image: ${IMAGE_NAME:-oyivolt-mbem}-external-frontend:${IMAGE_TAG:-latest}
     build:
       context: ./frontend
       dockerfile: Dockerfile
