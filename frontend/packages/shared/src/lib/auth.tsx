@@ -14,6 +14,7 @@ import {
   loginWithCredentials,
   setApiToken,
 } from "./api";
+import { queryClient } from "./query";
 import type { AuthenticatedUser, AuthStatusResponse } from "./types";
 
 interface AuthContextValue {
@@ -66,12 +67,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const login = useCallback(async (username: string, password: string) => {
     const res = await loginWithCredentials(username, password);
     setApiToken(res.access_token);
+    queryClient.setQueryData(["auth", "me"], res.user);
     setUser(res.user);
   }, []);
 
   const logout = useCallback(() => {
     setApiToken("");
+    queryClient.removeQueries({ queryKey: ["auth", "me"] });
     setUser(null);
+    window.location.assign("/login");
   }, []);
 
   return (

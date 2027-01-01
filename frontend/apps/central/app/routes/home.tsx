@@ -35,7 +35,12 @@ import {
   TableRow,
 } from "@oyivolt/shared/components/ui/table";
 import { fetchBuildings } from "@oyivolt/shared/lib/api";
-import { useQuery, useQueryClient } from "@oyivolt/shared/lib/query";
+import {
+  prefetchRouteQuery,
+  useQuery,
+  useQueryClient,
+} from "@oyivolt/shared/lib/query";
+import { requireAuth } from "@oyivolt/shared/lib/route-guards";
 import {
   subscribeLiveTelemetry,
   type StreamStatus,
@@ -44,6 +49,19 @@ import type {
   BuildingSummaryResponse,
   ReadingPayload,
 } from "@oyivolt/shared/lib/types";
+
+export function meta() {
+  return [{ title: "Fleet Overview | OyiVolt Central" }];
+}
+
+export async function clientLoader() {
+  await requireAuth();
+  await prefetchRouteQuery({
+    queryKey: ["central", "buildings"],
+    queryFn: fetchBuildings,
+  });
+  return null;
+}
 
 function formatTimestamp(ms: number): string {
   if (!ms) return "—";

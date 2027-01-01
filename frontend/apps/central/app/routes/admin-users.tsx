@@ -43,11 +43,26 @@ import {
   updateAdminUser,
 } from "@oyivolt/shared/lib/api";
 import {
+  prefetchRouteQuery,
   useMutation,
   useQuery,
   useQueryClient,
 } from "@oyivolt/shared/lib/query";
+import { requireAdmin } from "@oyivolt/shared/lib/route-guards";
 import type { UserRole, UserSummary } from "@oyivolt/shared/lib/types";
+
+export function meta() {
+  return [{ title: "User Management | OyiVolt Central" }];
+}
+
+export async function clientLoader() {
+  await requireAdmin();
+  await prefetchRouteQuery({
+    queryKey: ["central", "admin", "users"],
+    queryFn: fetchAdminUsers,
+  });
+  return null;
+}
 
 export default function AdminUsersPage() {
   const queryClient = useQueryClient();

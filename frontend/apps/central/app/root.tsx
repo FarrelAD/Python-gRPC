@@ -1,6 +1,5 @@
 import "@oyivolt/shared/app.css";
 
-import { useEffect } from "react";
 import {
   isRouteErrorResponse,
   Links,
@@ -8,13 +7,12 @@ import {
   Outlet,
   Scripts,
   ScrollRestoration,
-  useLocation,
-  useNavigate,
 } from "react-router";
 
 import { Toaster } from "@oyivolt/shared/components/ui/sonner";
+import { Spinner } from "@oyivolt/shared/components/ui/spinner";
 import { TooltipProvider } from "@oyivolt/shared/components/ui/tooltip";
-import { AuthProvider, useAuth } from "@oyivolt/shared/lib/auth";
+import { AuthProvider } from "@oyivolt/shared/lib/auth";
 import { PwaProvider } from "@oyivolt/shared/lib/pwa";
 import { QueryProvider } from "@oyivolt/shared/lib/query";
 import { ThemeProvider } from "@oyivolt/shared/lib/theme";
@@ -60,33 +58,20 @@ export function Layout({ children }: { children: React.ReactNode }) {
   );
 }
 
-function AuthGate({ children }: { children: React.ReactNode }) {
-  const { authRequired, user, loading } = useAuth();
-  const { pathname } = useLocation();
-  const navigate = useNavigate();
-
-  useEffect(() => {
-    if (
-      !loading &&
-      authRequired &&
-      !user &&
-      pathname !== "/login" &&
-      pathname !== "/settings"
-    ) {
-      navigate("/login", { replace: true });
-    }
-  }, [loading, authRequired, user, pathname, navigate]);
-
-  return <>{children}</>;
+export function HydrateFallback() {
+  return (
+    <div className="flex min-h-screen items-center justify-center gap-2 text-sm text-muted-foreground">
+      <Spinner />
+      <span>Loading OyiVolt Central...</span>
+    </div>
+  );
 }
 
 export default function App() {
   return (
-    <AuthGate>
-      <CentralShell>
-        <Outlet />
-      </CentralShell>
-    </AuthGate>
+    <CentralShell>
+      <Outlet />
+    </CentralShell>
   );
 }
 

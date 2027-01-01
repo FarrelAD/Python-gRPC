@@ -49,7 +49,12 @@ import {
   fetchTelemetrySummary,
 } from "@oyivolt/shared/lib/api";
 import { useAuth } from "@oyivolt/shared/lib/auth";
-import { useQuery, useQueryClient } from "@oyivolt/shared/lib/query";
+import {
+  prefetchRouteQuery,
+  useQuery,
+  useQueryClient,
+} from "@oyivolt/shared/lib/query";
+import { requireAuth } from "@oyivolt/shared/lib/route-guards";
 import {
   subscribeLiveTelemetry,
   type StreamStatus,
@@ -58,6 +63,33 @@ import type {
   DeviceSummaryResponse,
   ReadingPayload,
 } from "@oyivolt/shared/lib/types";
+
+export function meta() {
+  return [{ title: "Local Monitor | OyiVolt On-Site" }];
+}
+
+export async function clientLoader() {
+  await requireAuth();
+  await Promise.all([
+    prefetchRouteQuery({
+      queryKey: ["onsite", "readiness"],
+      queryFn: fetchReadiness,
+    }),
+    prefetchRouteQuery({
+      queryKey: ["onsite", "summary"],
+      queryFn: () => fetchTelemetrySummary({}),
+    }),
+    prefetchRouteQuery({
+      queryKey: ["onsite", "devices"],
+      queryFn: () => fetchDevices(),
+    }),
+    prefetchRouteQuery({
+      queryKey: ["onsite", "readings"],
+      queryFn: () => fetchTelemetry({ limit: 50 }),
+    }),
+  ]);
+  return null;
+}
 
 const chartConfig = {
   active_power: { label: "Active Power (W)", color: "var(--chart-1)" },

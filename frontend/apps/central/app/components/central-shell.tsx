@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { Link, useLocation } from "react-router";
+import { Link, useLocation, useNavigation } from "react-router";
 import {
   Activity,
   Download,
@@ -26,6 +26,8 @@ import { cn } from "@oyivolt/shared/lib/utils";
 
 export function CentralShell({ children }: { children: ReactNode }) {
   const { pathname } = useLocation();
+  const navigation = useNavigation();
+  const isNavigating = navigation.state === "loading";
   const { theme, toggleTheme } = useTheme();
   const { canInstall, isInstalled, promptInstall } = usePwa();
   const { user, authRequired, logout } = useAuth();
@@ -74,6 +76,9 @@ export function CentralShell({ children }: { children: ReactNode }) {
   return (
     <div className="min-h-screen flex flex-col bg-background text-foreground">
       <header className="sticky top-0 z-30 border-b bg-background/95 backdrop-blur">
+        {isNavigating && (
+          <div className="h-0.5 w-full animate-pulse bg-primary" />
+        )}
         <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6">
           <div className="flex items-center gap-6">
             <Link to="/" className="flex items-center gap-2 font-semibold">

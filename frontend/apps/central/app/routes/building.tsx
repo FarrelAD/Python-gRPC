@@ -67,10 +67,12 @@ import {
   fetchTelemetry,
 } from "@oyivolt/shared/lib/api";
 import {
+  prefetchRouteQuery,
   useMutation,
   useQuery,
   useQueryClient,
 } from "@oyivolt/shared/lib/query";
+import { requireAuth } from "@oyivolt/shared/lib/route-guards";
 import {
   subscribeLiveTelemetry,
   type StreamStatus,
@@ -80,6 +82,31 @@ import type {
   DeviceSummaryResponse,
   ReadingPayload,
 } from "@oyivolt/shared/lib/types";
+import type { Route } from "./+types/building";
+
+export function meta({ params }: Route.MetaArgs) {
+  return [{ title: `${params.buildingId} | OyiVolt Central` }];
+}
+
+export async function clientLoader({ params }: Route.ClientLoaderArgs) {
+  await requireAuth();
+  const buildingId = params.buildingId;
+  await Promise.all([
+    prefetchRouteQuery({
+      queryKey: ["central", "building", buildingId, "summary"],
+      queryFn: () => fetchBuildingSummary(buildingId),
+    }),
+    prefetchRouteQuery({
+      queryKey: ["central", "building", buildingId, "devices"],
+      queryFn: () => fetchDevices(buildingId),
+    }),
+    prefetchRouteQuery({
+      queryKey: ["central", "building", buildingId, "readings"],
+      queryFn: () => fetchTelemetry({ building_id: buildingId, limit: 50 }),
+    }),
+  ]);
+  return null;
+}
 
 const chartConfig = {
   active_power: { label: "Active Power (W)", color: "var(--chart-1)" },

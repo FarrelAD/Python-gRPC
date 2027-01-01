@@ -39,6 +39,10 @@ import { usePwa } from "@oyivolt/shared/lib/pwa";
 import { useTheme } from "@oyivolt/shared/lib/theme";
 import type { ReadinessResponse } from "@oyivolt/shared/lib/types";
 
+export function meta() {
+  return [{ title: "Settings | OyiVolt On-Site" }];
+}
+
 export default function OnsiteSettingsPage() {
   const { theme, setTheme } = useTheme();
   const { canInstall, isInstalled, swStatus, promptInstall } = usePwa();
