@@ -6,6 +6,10 @@ services:
     ports: !override
       - "127.0.0.1:8000:8000"
 
+  onsite-frontend:
+    ports: !override
+      - "127.0.0.1:3001:80"
+
   onsite-caddy:
     image: caddy:2.11-alpine
     profiles: ["site"]
@@ -21,6 +25,8 @@ services:
     depends_on:
       onsite-fastapi:
         condition: service_healthy
+      onsite-frontend:
+        condition: service_healthy
     networks:
       building-local:
     restart: unless-stopped
@@ -33,7 +39,11 @@ services:
       - "127.0.0.1:8080:8080"
       - "127.0.0.1:50051:50051"
 
-  caddy:
+  external-frontend:
+    ports: !override
+      - "127.0.0.1:3000:80"
+
+  external-caddy:
     image: caddy:2.11-alpine
     profiles: ["external"]
     ports:
@@ -44,10 +54,12 @@ services:
       - GRPC_DOMAIN=${GRPC_DOMAIN:-grpc.localhost}
     volumes:
       - ./infrastructure/caddy/Caddyfile.external:/etc/caddy/Caddyfile:ro
-      - caddy_data:/data
-      - caddy_config:/config
+      - external_caddy_data:/data
+      - external_caddy_config:/config
     depends_on:
       external-service:
+        condition: service_healthy
+      external-frontend:
         condition: service_healthy
     networks:
       wan-grpc-bridge:
@@ -57,5 +69,5 @@ services:
 volumes:
   onsite_caddy_data:
   onsite_caddy_config:
-  caddy_data:
-  caddy_config:
+  external_caddy_data:
+  external_caddy_config:

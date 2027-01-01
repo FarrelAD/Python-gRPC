@@ -16,15 +16,27 @@ from fastapi.middleware.cors import CORSMiddleware
 from oyivolt_mbem.apps.onsite_fastapi.config import OnsiteSettings, settings
 from oyivolt_mbem.apps.onsite_fastapi.grpc_forwarder import GrpcOutboundForwarder
 from oyivolt_mbem.apps.onsite_fastapi.hub import ingest_reading
+from oyivolt_mbem.apps.onsite_fastapi.models import OnsiteUserCacheModel
 from oyivolt_mbem.apps.onsite_fastapi.repository import OnsitePostgresRepository
 from oyivolt_mbem.apps.onsite_fastapi.routers import (
     devices_router,
     health_router,
     telemetry_router,
 )
+from oyivolt_mbem.apps.onsite_fastapi.user_sync import (
+    OnsiteUserSyncWorker,
+    derive_external_http_url,
+)
 from oyivolt_mbem.core.common.auth import make_api_auth_dependency
+from oyivolt_mbem.core.common.auth_router import make_auth_router
 from oyivolt_mbem.core.common.mqtt import AsyncMQTTConsumer
 from oyivolt_mbem.core.common.pubsub import TelemetryPubSubHub
+from oyivolt_mbem.core.common.user_store import (
+    InMemoryUserStore,
+    SqlAlchemyUserStore,
+    UserStore,
+    bootstrap_admin_user,
+)
 from oyivolt_mbem.core.storage import (
     InMemoryTelemetryRepository,
     TelemetryRepository,
@@ -43,6 +55,16 @@ def create_app(app_settings: OnsiteSettings | None = None) -> FastAPI:
             OnsitePostgresRepository(cfg.database_url)
             if cfg.database_url
             else InMemoryTelemetryRepository()
+        )
+        user_store: UserStore = (
+            SqlAlchemyUserStore(cfg.database_url, OnsiteUserCacheModel)
+            if cfg.database_url
+            else InMemoryUserStore()
+        )
+        await bootstrap_admin_user(
+            user_store,
+            username=cfg.auth_admin_username,
+            password=cfg.auth_admin_password,
         )
         hub = TelemetryPubSubHub()
         forwarder: GrpcOutboundForwarder | None = (
@@ -80,7 +102,28 @@ def create_app(app_settings: OnsiteSettings | None = None) -> FastAPI:
             )
             mqtt_consumer.start()
 
+        sync_url = derive_external_http_url(
+            cfg.external_http_url, cfg.external_grpc_target
+        )
+        user_sync: OnsiteUserSyncWorker | None = (
+            OnsiteUserSyncWorker(
+                external_http_url=sync_url,
+                building_id=cfg.building_id,
+                user_store=user_store,
+                auth_token=cfg.external_grpc_auth_token,
+                interval_s=cfg.user_sync_interval_s,
+            )
+            if sync_url and cfg.auth_jwt_secret
+            else None
+        )
+        if user_sync is not None:
+            await user_sync.start()
+
         fastapi_app.state.repo = repo
+        fastapi_app.state.user_store = user_store
+        fastapi_app.state.jwt_secret = cfg.auth_jwt_secret
+        fastapi_app.state.api_auth_token = cfg.api_auth_token
+        fastapi_app.state.auth_token_ttl_s = cfg.auth_token_ttl_s
         fastapi_app.state.hub = hub
         fastapi_app.state.forwarder = forwarder
         fastapi_app.state.mqtt_consumer = mqtt_consumer
@@ -93,8 +136,11 @@ def create_app(app_settings: OnsiteSettings | None = None) -> FastAPI:
             fastapi_app.state.shutting_down = True
             if mqtt_consumer is not None:
                 mqtt_consumer.stop()
+            if user_sync is not None:
+                await user_sync.stop()
             if forwarder is not None:
                 await forwarder.stop()
+            await user_store.close()
             await repo.close()
 
     fastapi_app = FastAPI(
@@ -110,8 +156,17 @@ def create_app(app_settings: OnsiteSettings | None = None) -> FastAPI:
         allow_methods=["*"],
         allow_headers=["*"],
     )
-    auth_deps = [Depends(make_api_auth_dependency(cfg.api_auth_token))]
+    auth_dep = make_api_auth_dependency(
+        cfg.api_auth_token,
+        jwt_secret=cfg.auth_jwt_secret,
+        site="place1",
+        building_id=cfg.building_id,
+    )
+    auth_deps = [Depends(auth_dep)]
     fastapi_app.include_router(health_router)
+    fastapi_app.include_router(
+        make_auth_router(auth_dep=auth_dep, site="place1", building_id=cfg.building_id)
+    )
     fastapi_app.include_router(devices_router, dependencies=auth_deps)
     fastapi_app.include_router(telemetry_router, dependencies=auth_deps)
 

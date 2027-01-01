@@ -1,0 +1,37 @@
+{
+  "name": "oyivolt-mbem-frontend",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.25.0",
+  "engines": {
+    "node": ">=26 <27",
+    "pnpm": ">=10.25 <11"
+  },
+  "scripts": {
+    "dev:onsite": "pnpm --filter @oyivolt/onsite dev",
+    "dev:onsite:mock": "pnpm --filter @oyivolt/onsite dev:mock",
+    "dev:central": "pnpm --filter @oyivolt/central dev",
+    "dev:central:mock": "pnpm --filter @oyivolt/central dev:mock",
+    "build": "pnpm --filter @oyivolt/onsite build && pnpm --filter @oyivolt/central build",
+    "build:onsite": "pnpm --filter @oyivolt/onsite build",
+    "build:central": "pnpm --filter @oyivolt/central build",
+    "typecheck": "pnpm --filter @oyivolt/shared typecheck && pnpm --filter @oyivolt/onsite typecheck && pnpm --filter @oyivolt/central typecheck",
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test": "vitest run",
+    "check": "pnpm lint && pnpm format:check && pnpm typecheck && pnpm test"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "cross-env": "^10.1.0",
+    "eslint": "^10.17.0",
+    "eslint-config-prettier": "^10.3.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "globals": "^17.15.1",
+    "prettier": "^3.10.3",
+    "typescript-eslint": "^8.79.0",
+    "vitest": "^5.1.2"
+  }
+}

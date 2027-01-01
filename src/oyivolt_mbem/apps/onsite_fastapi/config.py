@@ -30,12 +30,18 @@ class OnsiteSettings(BaseSettings):
     mqtt_tls_insecure: bool = False
 
     external_grpc_target: str | None = None
+    external_http_url: str | None = None
     external_grpc_tls: bool = False
     external_grpc_ca_cert: str | None = None
     external_grpc_auth_token: str | None = None
     grpc_forward_queue_size: int = Field(default=1000, ge=1, le=100_000)
     grpc_outbox_batch_size: int = Field(default=100, ge=1, le=5000)
     api_auth_token: str | None = None
+    auth_jwt_secret: str | None = None
+    auth_token_ttl_s: int = Field(default=3600, ge=60, le=86400)
+    auth_admin_username: str = "admin"
+    auth_admin_password: str | None = None
+    user_sync_interval_s: float = Field(default=60.0, ge=5.0, le=3600.0)
     cors_origins: list[str] = ["*"]
 
 

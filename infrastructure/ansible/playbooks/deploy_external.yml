@@ -13,7 +13,8 @@
       - external-postgres
       - external-migrate
       - external-service
-      - caddy
+      - external-frontend
+      - external-caddy
 
   roles:
     - compose_site

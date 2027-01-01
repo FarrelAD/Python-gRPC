@@ -28,6 +28,10 @@ class ExternalSettings(BaseSettings):
         default_factory=dict
     )
     api_auth_token: str | None = None
+    auth_jwt_secret: str | None = None
+    auth_token_ttl_s: int = Field(default=3600, ge=60, le=86400)
+    auth_admin_username: str = "admin"
+    auth_admin_password: str | None = None
     cors_origins: list[str] = ["*"]
 
     @field_validator("grpc_building_tokens", mode="before")
