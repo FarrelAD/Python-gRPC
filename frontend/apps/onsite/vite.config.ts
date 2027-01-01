@@ -1,9 +1,26 @@
 import { reactRouter } from "@react-router/dev/vite";
 import tailwindcss from "@tailwindcss/vite";
-import { defineConfig } from "vite";
+import { defineConfig, type ProxyOptions } from "vite";
 import { VitePWA } from "vite-plugin-pwa";
 
 const apiTarget = process.env.VITE_API_TARGET ?? "http://127.0.0.1:8000";
+
+const proxyConfig: ProxyOptions = {
+  target: apiTarget,
+  changeOrigin: true,
+  configure: (proxy) => {
+    proxy.on("error", (_err, _req, res) => {
+      if ("writeHead" in res && !res.headersSent) {
+        res.writeHead(503, { "Content-Type": "application/json" });
+        res.end(
+          JSON.stringify({
+            detail: "Backend service is offline or unreachable",
+          })
+        );
+      }
+    });
+  },
+};
 
 export default defineConfig({
   plugins: [
@@ -58,8 +75,8 @@ export default defineConfig({
   },
   server: {
     proxy: {
-      "/api": { target: apiTarget, changeOrigin: true },
-      "/health": { target: apiTarget, changeOrigin: true },
+      "/api": proxyConfig,
+      "/health": proxyConfig,
     },
   },
 });

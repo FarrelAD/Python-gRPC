@@ -88,6 +88,15 @@ export function classifyError(error: unknown): ErrorInfo {
         description: error.detail,
       };
     }
+    if (error.status === 503) {
+      return {
+        status: 503,
+        title: "Backend Service Unavailable",
+        description:
+          error.detail ||
+          "Ensure the backend server is running or check Settings.",
+      };
+    }
     return {
       status: error.status,
       title: `Server Error (${error.status})`,
@@ -96,6 +105,16 @@ export function classifyError(error: unknown): ErrorInfo {
   }
 
   if (error instanceof Error) {
+    const isNetworkError =
+      error.name === "TypeError" && /fetch|network/i.test(error.message ?? "");
+    if (isNetworkError) {
+      return {
+        status: 503,
+        title: "Backend Service Unavailable",
+        description:
+          "Cannot connect to the backend API. Ensure the backend server is running or check Settings.",
+      };
+    }
     return {
       status: 500,
       title: "Unexpected Application Error",

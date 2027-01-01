@@ -93,7 +93,7 @@ export function subscribeLiveTelemetry({
       }
 
       if (controller.signal.aborted) return;
-      const delayMs = Math.min(1000 * 2 ** Math.min(attempt, 4), 15000);
+      const delayMs = Math.min(3000 * 2 ** Math.min(attempt, 3), 30000);
       await new Promise((resolve) => setTimeout(resolve, delayMs));
     }
   };
