@@ -23,6 +23,7 @@ from oyivolt_mbem.apps.onsite_fastapi.routers import (
     health_router,
     telemetry_router,
 )
+from oyivolt_mbem.apps.onsite_fastapi.scheduler import create_onsite_scheduler
 from oyivolt_mbem.apps.onsite_fastapi.user_sync import (
     OnsiteUserSyncWorker,
     derive_external_http_url,
@@ -120,7 +121,13 @@ def create_app(app_settings: OnsiteSettings | None = None) -> FastAPI:
             else None
         )
         if user_sync is not None:
-            await user_sync.start()
+            await user_sync.open()
+
+        scheduler = create_onsite_scheduler(
+            user_sync=user_sync,
+            user_sync_interval_s=cfg.user_sync_interval_s,
+        )
+        scheduler.start()
 
         fastapi_app.state.repo = repo
         fastapi_app.state.user_store = user_store
@@ -130,6 +137,7 @@ def create_app(app_settings: OnsiteSettings | None = None) -> FastAPI:
         fastapi_app.state.hub = hub
         fastapi_app.state.forwarder = forwarder
         fastapi_app.state.mqtt_consumer = mqtt_consumer
+        fastapi_app.state.scheduler = scheduler
         fastapi_app.state.building_id = cfg.building_id
         fastapi_app.state.shutting_down = False
 
@@ -137,10 +145,11 @@ def create_app(app_settings: OnsiteSettings | None = None) -> FastAPI:
             yield
         finally:
             fastapi_app.state.shutting_down = True
+            await scheduler.shutdown(wait=False)
             if mqtt_consumer is not None:
                 mqtt_consumer.stop()
             if user_sync is not None:
-                await user_sync.stop()
+                await user_sync.close()
             if forwarder is not None:
                 await forwarder.stop()
             await user_store.close()

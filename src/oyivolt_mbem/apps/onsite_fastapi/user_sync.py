@@ -1,8 +1,7 @@
-"""Periodic REST user-snapshot sync worker for Place 1 On-Site FastAPI."""
+"""Scheduled REST user-snapshot sync worker for Place 1 On-Site FastAPI."""
 
 from __future__ import annotations
 
-import asyncio
 import logging
 
 import httpx
@@ -56,11 +55,9 @@ class OnsiteUserSyncWorker:
         self._user_store = user_store
         self._auth_token = auth_token
         self._ca_cert_path = ca_cert_path
-        self._interval_s = interval_s
+        self.interval_s = interval_s
         self._transport = transport
         self._client: httpx.AsyncClient | None = None
-        self._task: asyncio.Task[None] | None = None
-        self._stop_event = asyncio.Event()
 
     def _build_client(self) -> httpx.AsyncClient:
         verify: str | bool = self._ca_cert_path if self._ca_cert_path else True
@@ -70,6 +67,17 @@ class OnsiteUserSyncWorker:
             verify=verify,
             transport=self._transport,
         )
+
+    async def open(self) -> None:
+        """Open the shared HTTP client for scheduled sync runs."""
+        if self._client is None:
+            self._client = self._build_client()
+
+    async def close(self) -> None:
+        """Close the shared HTTP client."""
+        if self._client is not None:
+            await self._client.aclose()
+            self._client = None
 
     async def _fetch_sync_payload(self) -> list[UserRecord]:
         headers = {"Accept": "application/json"}
@@ -96,45 +104,20 @@ class OnsiteUserSyncWorker:
         return [UserRecord.model_validate(item) for item in raw]
 
     async def sync_once(self) -> int:
+        """Fetch user records from Place 2 and upsert them into the local store."""
         records = await self._fetch_sync_payload()
         return await self._user_store.sync_users(records)
 
-    async def _run_loop(self) -> None:
-        while not self._stop_event.is_set():
-            try:
-                count = await self.sync_once()
-                logger.debug(
-                    "Synced %d user(s) for building %s from Place 2",
-                    count,
-                    self._building_id,
-                )
-            except Exception as exc:
-                logger.warning(
-                    "User sync from Place 2 failed (using cached users): %s", exc
-                )
-
-            try:
-                await asyncio.wait_for(
-                    self._stop_event.wait(), timeout=self._interval_s
-                )
-            except TimeoutError:
-                continue
-
-    async def start(self) -> None:
-        if self._task is None:
-            self._stop_event.clear()
-            self._client = self._build_client()
-            self._task = asyncio.create_task(self._run_loop())
-
-    async def stop(self) -> None:
-        if self._task is not None:
-            self._stop_event.set()
-            self._task.cancel()
-            try:
-                await self._task
-            except asyncio.CancelledError:
-                pass
-            self._task = None
-        if self._client is not None:
-            await self._client.aclose()
-            self._client = None
+    async def run_scheduled_sync(self) -> None:
+        """Execute one scheduled sync, logging warnings on transient failures."""
+        try:
+            count = await self.sync_once()
+            logger.debug(
+                "Synced %d user(s) for building %s from Place 2",
+                count,
+                self._building_id,
+            )
+        except Exception as exc:
+            logger.warning(
+                "User sync from Place 2 failed (using cached users): %s", exc
+            )

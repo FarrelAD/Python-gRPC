@@ -41,6 +41,7 @@ onsite = [
     "psycopg[binary] (>=3.2,<4.0)",
     "alembic (>=1.14,<2.0)",
     "tenacity (>=9.0,<10.0)",
+    "apscheduler (>=3.10,<4.0)",
 ]
 external = [
     "fastapi (>=0.141.1,<0.142.0)",
