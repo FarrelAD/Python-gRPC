@@ -11,22 +11,15 @@ from contextlib import asynccontextmanager
 import grpc
 import uvicorn
 from asgi_correlation_id import CorrelationIdMiddleware  # type: ignore[import-untyped]
-from fastapi import Depends, FastAPI
+from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from grpc_health.v1 import health, health_pb2, health_pb2_grpc
 
 from oyivolt_mbem.apps.central_service.config import CentralSettings, settings
 from oyivolt_mbem.apps.central_service.models import CentralUserModel
 from oyivolt_mbem.apps.central_service.repository import CentralPostgresRepository
-from oyivolt_mbem.apps.central_service.routers import (
-    buildings_router,
-    devices_router,
-    health_router,
-    make_admin_routers,
-    telemetry_router,
-)
+from oyivolt_mbem.apps.central_service.router import build_central_router
 from oyivolt_mbem.core.common.auth import make_api_auth_dependency
-from oyivolt_mbem.core.common.auth_router import make_auth_router
 from oyivolt_mbem.core.common.config import DEFAULT_GRPC_CHANNEL_OPTIONS
 from oyivolt_mbem.core.common.errors import register_exception_handlers
 from oyivolt_mbem.core.common.interceptors import (
@@ -150,17 +143,7 @@ def create_app(app_settings: CentralSettings | None = None) -> FastAPI:
         jwt_secret=cfg.auth_jwt_secret,
         site="central",
     )
-    auth_deps = [Depends(auth_dep)]
-    admin_router, internal_router = make_admin_routers(auth_dep)
-    fastapi_app.include_router(health_router)
-    fastapi_app.include_router(
-        make_auth_router(auth_dep=auth_dep, site="central", limiter=limiter)
-    )
-    fastapi_app.include_router(admin_router)
-    fastapi_app.include_router(internal_router)
-    fastapi_app.include_router(buildings_router, dependencies=auth_deps)
-    fastapi_app.include_router(devices_router, dependencies=auth_deps)
-    fastapi_app.include_router(telemetry_router, dependencies=auth_deps)
+    fastapi_app.include_router(build_central_router(auth_dep, limiter))
 
     return fastapi_app
 

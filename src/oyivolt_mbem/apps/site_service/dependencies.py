@@ -6,7 +6,7 @@ from typing import Annotated
 
 from fastapi import Depends, Request
 
-from oyivolt_mbem.apps.site_service.grpc_forwarder import GrpcOutboundForwarder
+from oyivolt_mbem.apps.site_service.sync.grpc_forwarder import GrpcOutboundForwarder
 from oyivolt_mbem.core.common.mqtt import AsyncMQTTConsumer
 from oyivolt_mbem.core.common.pubsub import TelemetryPubSubHub
 from oyivolt_mbem.core.storage import TelemetryRepository

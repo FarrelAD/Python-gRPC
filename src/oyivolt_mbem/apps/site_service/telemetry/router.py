@@ -13,8 +13,8 @@ from oyivolt_mbem.apps.site_service.dependencies import (
     HubDep,
     RepoDep,
 )
-from oyivolt_mbem.apps.site_service.hub import ingest_reading
-from oyivolt_mbem.core.common.schemas import (
+from oyivolt_mbem.apps.site_service.telemetry import service
+from oyivolt_mbem.apps.site_service.telemetry.schemas import (
     AckResponse,
     ReadingPayload,
     TelemetrySummaryResponse,
@@ -33,14 +33,14 @@ async def list_readings(
     offset: Annotated[int, Query(ge=0)] = 0,
 ) -> list[ReadingPayload]:
     """Query local telemetry history with optional device, time-range, and pagination filters."""
-    reports = await repo.list_readings(
+    return await service.list_readings(
+        repo,
         device_id=device_id,
-        limit=limit,
         start_ms=start_ms,
         end_ms=end_ms,
+        limit=limit,
         offset=offset,
     )
-    return [ReadingPayload.from_proto(r) for r in reports]
 
 
 @router.get("/summary")
@@ -51,7 +51,8 @@ async def get_summary(
     end_ms: Annotated[int | None, Query(ge=0)] = None,
 ) -> TelemetrySummaryResponse:
     """Return aggregated local electrical stats over a time window."""
-    return await repo.get_summary(
+    return await service.get_summary(
+        repo,
         device_id=device_id,
         start_ms=start_ms,
         end_ms=end_ms,
@@ -64,8 +65,8 @@ async def stream_live_telemetry(
     device_id: Annotated[str, Query()] = "*",
 ) -> AsyncIterable[ReadingPayload]:
     """Stream live local telemetry readings over Server-Sent Events (SSE)."""
-    async for reading in hub.subscribe(device_id):
-        yield ReadingPayload.from_proto(reading)
+    async for payload in service.stream_live_telemetry(hub, device_id=device_id):
+        yield payload
 
 
 @router.post("")
@@ -78,11 +79,6 @@ async def report_reading(
 ) -> AckResponse:
     """Ingest a telemetry reading locally and enqueue it for outbound gRPC forwarding."""
     building_id: str | None = getattr(request.app.state, "building_id", None)
-    ack = await ingest_reading(
-        repo, forwarder, hub, payload.to_proto(), building_id=building_id
-    )
-    return AckResponse(
-        success=ack.success,
-        message=ack.message,
-        received_at_unix_ms=ack.received_at_unix_ms,
+    return await service.report_reading(
+        repo, forwarder, hub, payload, building_id=building_id
     )

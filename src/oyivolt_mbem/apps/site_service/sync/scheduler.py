@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 from oyivolt_mbem.apps.site_service.config import SiteSettings
-from oyivolt_mbem.apps.site_service.grpc_forwarder import GrpcOutboundForwarder
-from oyivolt_mbem.apps.site_service.user_sync import (
+from oyivolt_mbem.apps.site_service.sync.grpc_forwarder import GrpcOutboundForwarder
+from oyivolt_mbem.apps.site_service.sync.user_sync import (
     derive_central_http_url,
     run_site_user_sync,
 )

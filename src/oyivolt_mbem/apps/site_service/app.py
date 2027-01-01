@@ -11,22 +11,19 @@ from contextlib import asynccontextmanager
 
 import uvicorn
 from asgi_correlation_id import CorrelationIdMiddleware  # type: ignore[import-untyped]
-from fastapi import Depends, FastAPI
+from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from oyivolt_mbem.apps.site_service.config import SiteSettings, settings
-from oyivolt_mbem.apps.site_service.grpc_forwarder import GrpcOutboundForwarder
-from oyivolt_mbem.apps.site_service.hub import ingest_reading
 from oyivolt_mbem.apps.site_service.models import SiteUserCacheModel
 from oyivolt_mbem.apps.site_service.repository import SitePostgresRepository
-from oyivolt_mbem.apps.site_service.routers import (
-    devices_router,
-    health_router,
-    telemetry_router,
+from oyivolt_mbem.apps.site_service.router import build_site_router
+from oyivolt_mbem.apps.site_service.sync import (
+    GrpcOutboundForwarder,
+    create_site_scheduler,
 )
-from oyivolt_mbem.apps.site_service.scheduler import create_site_scheduler
+from oyivolt_mbem.apps.site_service.telemetry import ingest_reading
 from oyivolt_mbem.core.common.auth import make_api_auth_dependency
-from oyivolt_mbem.core.common.auth_router import make_auth_router
 from oyivolt_mbem.core.common.errors import register_exception_handlers
 from oyivolt_mbem.core.common.mqtt import AsyncMQTTConsumer
 from oyivolt_mbem.core.common.pubsub import TelemetryPubSubHub
@@ -156,18 +153,9 @@ def create_app(app_settings: SiteSettings | None = None) -> FastAPI:
         site="site",
         building_id=cfg.building_id,
     )
-    auth_deps = [Depends(auth_dep)]
-    fastapi_app.include_router(health_router)
     fastapi_app.include_router(
-        make_auth_router(
-            auth_dep=auth_dep,
-            site="site",
-            building_id=cfg.building_id,
-            limiter=limiter,
-        )
+        build_site_router(auth_dep, building_id=cfg.building_id, limiter=limiter)
     )
-    fastapi_app.include_router(devices_router, dependencies=auth_deps)
-    fastapi_app.include_router(telemetry_router, dependencies=auth_deps)
 
     return fastapi_app
 

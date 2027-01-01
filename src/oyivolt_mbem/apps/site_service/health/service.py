@@ -1,39 +1,26 @@
-"""Health check probes for Site Service."""
+"""Business logic for Site Service liveness and readiness probes."""
 
 from __future__ import annotations
 
 import asyncio
 
-from fastapi import APIRouter, HTTPException, Request, Response
+from fastapi import HTTPException
 
-from oyivolt_mbem.apps.site_service.dependencies import (
-    ForwarderDep,
-    MqttDep,
-    RepoDep,
-)
-from oyivolt_mbem.core.common.schemas import LivenessResponse, ReadinessResponse
-
-router = APIRouter(prefix="/health", tags=["Health"])
+from oyivolt_mbem.apps.site_service.health.schemas import ReadinessResponse
+from oyivolt_mbem.apps.site_service.sync.grpc_forwarder import GrpcOutboundForwarder
+from oyivolt_mbem.core.common.mqtt import AsyncMQTTConsumer
+from oyivolt_mbem.core.storage import TelemetryRepository
 
 
-@router.get("/live", response_model=LivenessResponse)
-async def liveness(response: Response) -> LivenessResponse:
-    """Fast process-level liveness probe (no external dependency checks)."""
-    response.headers["Cache-Control"] = "no-store"
-    return LivenessResponse(status="ok")
-
-
-@router.get("/ready", response_model=ReadinessResponse)
-async def readiness(
-    request: Request,
-    response: Response,
-    repo: RepoDep,
-    forwarder: ForwarderDep,
-    mqtt_consumer: MqttDep,
+async def check_readiness(
+    repo: TelemetryRepository,
+    *,
+    forwarder: GrpcOutboundForwarder | None,
+    mqtt_consumer: AsyncMQTTConsumer | None,
+    shutting_down: bool,
 ) -> ReadinessResponse:
-    """Readiness probe: fails (503) on shutdown or DB outage; degrades (200) on MQTT/WAN loss."""
-    response.headers["Cache-Control"] = "no-store"
-    if getattr(request.app.state, "shutting_down", False):
+    """Verify DB connectivity and report MQTT / gRPC forwarder degradation state."""
+    if shutting_down:
         raise HTTPException(
             status_code=503,
             detail="Service is shutting down",

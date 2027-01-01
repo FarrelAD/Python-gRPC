@@ -11,7 +11,7 @@ from oyivolt_mbem.apps.central_service.app import create_app as create_central_a
 from oyivolt_mbem.apps.central_service.config import CentralSettings
 from oyivolt_mbem.apps.site_service.app import create_app as create_site_app
 from oyivolt_mbem.apps.site_service.config import SiteSettings
-from oyivolt_mbem.apps.site_service.grpc_forwarder import GrpcOutboundForwarder
+from oyivolt_mbem.apps.site_service.sync.grpc_forwarder import GrpcOutboundForwarder
 
 
 @pytest.mark.asyncio

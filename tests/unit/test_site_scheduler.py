@@ -6,9 +6,9 @@ import httpx
 
 from oyivolt_mbem.apps.site_service.app import create_app
 from oyivolt_mbem.apps.site_service.config import SiteSettings
-from oyivolt_mbem.apps.site_service.grpc_forwarder import GrpcOutboundForwarder
-from oyivolt_mbem.apps.site_service.scheduler import create_site_scheduler
-from oyivolt_mbem.apps.site_service.user_sync import run_site_user_sync
+from oyivolt_mbem.apps.site_service.sync.grpc_forwarder import GrpcOutboundForwarder
+from oyivolt_mbem.apps.site_service.sync.scheduler import create_site_scheduler
+from oyivolt_mbem.apps.site_service.sync.user_sync import run_site_user_sync
 from oyivolt_mbem.core.common.user_store import InMemoryUserStore
 from oyivolt_mbem.core.storage import InMemoryTelemetryRepository
 from oyivolt_mbem.proto import pzem_004t_pb2

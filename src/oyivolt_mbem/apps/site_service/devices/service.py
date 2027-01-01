@@ -1,24 +1,26 @@
-"""Device discovery and latest-reading endpoints for Site Service."""
+"""Business logic for Site device discovery and latest readings."""
 
 from __future__ import annotations
 
-from fastapi import APIRouter, HTTPException
+from fastapi import HTTPException
 
-from oyivolt_mbem.apps.site_service.dependencies import RepoDep
-from oyivolt_mbem.core.common.schemas import DeviceSummaryResponse, ReadingPayload
+from oyivolt_mbem.apps.site_service.devices.schemas import (
+    DeviceSummaryResponse,
+    ReadingPayload,
+)
+from oyivolt_mbem.core.storage import TelemetryRepository
 
-router = APIRouter(prefix="/api/devices", tags=["Devices"])
 
-
-@router.get("")
-async def list_devices(repo: RepoDep) -> list[DeviceSummaryResponse]:
+async def list_devices(repo: TelemetryRepository) -> list[DeviceSummaryResponse]:
     """List all locally monitored devices with their latest telemetry reading."""
     latest_reports = await repo.list_devices()
     return [DeviceSummaryResponse.from_proto(r) for r in latest_reports]
 
 
-@router.get("/{device_id}/latest")
-async def get_latest_reading(device_id: str, repo: RepoDep) -> ReadingPayload:
+async def get_latest_reading(
+    repo: TelemetryRepository,
+    device_id: str,
+) -> ReadingPayload:
     """Return the most recent local reading for a specific device."""
     report = await repo.get_latest_reading(device_id)
     if report is None:

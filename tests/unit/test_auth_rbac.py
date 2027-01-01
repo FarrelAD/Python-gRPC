@@ -268,7 +268,7 @@ def test_change_own_password_place2() -> None:
 
 
 def test_derive_central_http_url_handles_explicit_local_and_tls() -> None:
-    from oyivolt_mbem.apps.site_service.user_sync import derive_central_http_url
+    from oyivolt_mbem.apps.site_service.sync.user_sync import derive_central_http_url
 
     assert (
         derive_central_http_url(
@@ -291,7 +291,7 @@ def test_derive_central_http_url_handles_explicit_local_and_tls() -> None:
 async def test_onsite_user_sync_uses_async_httpx() -> None:
     import httpx
 
-    from oyivolt_mbem.apps.site_service.user_sync import sync_site_users
+    from oyivolt_mbem.apps.site_service.sync.user_sync import sync_site_users
     from oyivolt_mbem.core.common.auth import hash_password
     from oyivolt_mbem.core.common.user_store import InMemoryUserStore
 

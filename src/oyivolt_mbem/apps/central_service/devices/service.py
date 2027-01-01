@@ -1,32 +1,31 @@
-"""Device discovery and latest-reading endpoints for Central Service."""
+"""Business logic for Central device discovery and latest readings."""
 
 from __future__ import annotations
 
-from typing import Annotated
+from fastapi import HTTPException
 
-from fastapi import APIRouter, HTTPException, Query
+from oyivolt_mbem.apps.central_service.devices.schemas import (
+    DeviceSummaryResponse,
+    ReadingPayload,
+)
+from oyivolt_mbem.core.storage import TelemetryRepository
 
-from oyivolt_mbem.apps.central_service.dependencies import RepoDep
-from oyivolt_mbem.core.common.schemas import DeviceSummaryResponse, ReadingPayload
 
-router = APIRouter(prefix="/api/devices", tags=["Devices"])
-
-
-@router.get("")
 async def list_devices(
-    repo: RepoDep,
-    building_id: Annotated[str | None, Query()] = None,
+    repo: TelemetryRepository,
+    *,
+    building_id: str | None = None,
 ) -> list[DeviceSummaryResponse]:
     """List all monitored devices (optionally filtered by building) with their latest reading."""
     latest_reports = await repo.list_devices(building_id=building_id)
     return [DeviceSummaryResponse.from_proto(r) for r in latest_reports]
 
 
-@router.get("/{device_id}/latest")
 async def get_latest_reading(
+    repo: TelemetryRepository,
     device_id: str,
-    repo: RepoDep,
-    building_id: Annotated[str | None, Query()] = None,
+    *,
+    building_id: str | None = None,
 ) -> ReadingPayload:
     """Return the most recent reading for a specific device."""
     report = await repo.get_latest_reading(device_id, building_id=building_id)

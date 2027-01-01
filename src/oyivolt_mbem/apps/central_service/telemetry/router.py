@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import asyncio
 from collections.abc import AsyncIterable
 from typing import Annotated
 
@@ -10,7 +9,11 @@ from fastapi import APIRouter, Query
 from fastapi.sse import EventSourceResponse
 
 from oyivolt_mbem.apps.central_service.dependencies import RepoDep, ServicerDep
-from oyivolt_mbem.core.common.schemas import ReadingPayload, TelemetrySummaryResponse
+from oyivolt_mbem.apps.central_service.telemetry import service
+from oyivolt_mbem.apps.central_service.telemetry.schemas import (
+    ReadingPayload,
+    TelemetrySummaryResponse,
+)
 
 router = APIRouter(prefix="/api/telemetry", tags=["Telemetry"])
 
@@ -26,15 +29,15 @@ async def list_readings(
     offset: Annotated[int, Query(ge=0)] = 0,
 ) -> list[ReadingPayload]:
     """Query telemetry history with optional building, device, time-range, and pagination filters."""
-    reports = await repo.list_readings(
-        device_id=device_id,
-        limit=limit,
+    return await service.list_readings(
+        repo,
         building_id=building_id,
+        device_id=device_id,
         start_ms=start_ms,
         end_ms=end_ms,
+        limit=limit,
         offset=offset,
     )
-    return [ReadingPayload.from_proto(r) for r in reports]
 
 
 @router.get("/summary")
@@ -46,9 +49,10 @@ async def get_summary(
     end_ms: Annotated[int | None, Query(ge=0)] = None,
 ) -> TelemetrySummaryResponse:
     """Return aggregated electrical stats (avg/max power, voltage, current, energy delta)."""
-    return await repo.get_summary(
-        device_id=device_id,
+    return await service.get_summary(
+        repo,
         building_id=building_id,
+        device_id=device_id,
         start_ms=start_ms,
         end_ms=end_ms,
     )
@@ -61,8 +65,7 @@ async def stream_live_telemetry(
     building_id: Annotated[str | None, Query()] = None,
 ) -> AsyncIterable[ReadingPayload]:
     """Stream live telemetry readings over Server-Sent Events (SSE)."""
-    try:
-        async for reading in servicer.subscribe(device_id, building_id=building_id):
-            yield ReadingPayload.from_proto(reading)
-    except asyncio.CancelledError:
-        return
+    async for payload in service.stream_live_telemetry(
+        servicer, device_id=device_id, building_id=building_id
+    ):
+        yield payload

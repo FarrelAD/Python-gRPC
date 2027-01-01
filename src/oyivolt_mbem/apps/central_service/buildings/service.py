@@ -1,24 +1,22 @@
-"""Multi-building fleet aggregation and downlink command endpoints for Central."""
+"""Business logic for Central multi-building fleet aggregation and commands."""
 
 from __future__ import annotations
 
-from fastapi import APIRouter, HTTPException
+from fastapi import HTTPException
 
-from oyivolt_mbem.apps.central_service.dependencies import RepoDep, ServicerDep
-from oyivolt_mbem.core.common.schemas import (
+from oyivolt_mbem.apps.central_service.buildings.schemas import (
     BuildingCommandRequest,
     BuildingCommandResponse,
     BuildingSummaryResponse,
     TelemetrySummaryResponse,
 )
+from oyivolt_mbem.core.common.servicer import DeviceTelemetryServicer
+from oyivolt_mbem.core.storage import TelemetryRepository
 
-router = APIRouter(prefix="/api/buildings", tags=["Buildings"])
 
-
-@router.get("")
 async def list_buildings(
-    repo: RepoDep,
-    servicer: ServicerDep,
+    repo: TelemetryRepository,
+    servicer: DeviceTelemetryServicer,
 ) -> list[BuildingSummaryResponse]:
     """List all monitored buildings with aggregated power, energy, and live stream status."""
     buildings = await repo.list_buildings()
@@ -45,20 +43,18 @@ async def list_buildings(
     return enriched
 
 
-@router.get("/{building_id}/summary")
 async def get_building_summary(
+    repo: TelemetryRepository,
     building_id: str,
-    repo: RepoDep,
 ) -> TelemetrySummaryResponse:
     """Return aggregated electrical stats for a specific building."""
     return await repo.get_summary(building_id=building_id)
 
 
-@router.post("/{building_id}/commands")
 async def dispatch_building_command(
+    servicer: DeviceTelemetryServicer,
     building_id: str,
     body: BuildingCommandRequest,
-    servicer: ServicerDep,
 ) -> BuildingCommandResponse:
     """Dispatch a downlink command to a connected building over gRPC BuildingControl."""
     return await servicer.dispatch_command(
@@ -68,11 +64,10 @@ async def dispatch_building_command(
     )
 
 
-@router.get("/{building_id}/commands/{command_id}")
-async def get_command_status(
+def get_command_status(
+    servicer: DeviceTelemetryServicer,
     building_id: str,
     command_id: str,
-    servicer: ServicerDep,
 ) -> BuildingCommandResponse:
     """Check the delivery/acknowledgment status of a dispatched downlink command."""
     status = servicer.get_command_status(command_id)
