@@ -28,6 +28,7 @@ import {
   FieldGroup,
   FieldLabel,
 } from "@oyivolt/shared/components/ui/field";
+import { PasswordInput } from "@oyivolt/shared/components/ui/password-input";
 import { Input } from "@oyivolt/shared/components/ui/input";
 import {
   Select,
@@ -270,9 +271,8 @@ export default function AdminUsersPage() {
 
               <Field>
                 <FieldLabel htmlFor="new-password">Password</FieldLabel>
-                <Input
+                <PasswordInput
                   id="new-password"
-                  type="password"
                   required
                   minLength={4}
                   value={password}

@@ -14,6 +14,7 @@ import {
 } from "./ui/card";
 import { Field, FieldGroup, FieldLabel } from "./ui/field";
 import { Input } from "./ui/input";
+import { PasswordInput } from "./ui/password-input";
 
 export function LoginForm({
   title,
@@ -68,9 +69,8 @@ export function LoginForm({
               </Field>
               <Field>
                 <FieldLabel htmlFor="login-password">Password</FieldLabel>
-                <Input
+                <PasswordInput
                   id="login-password"
-                  type="password"
                   autoComplete="current-password"
                   required
                   value={password}
