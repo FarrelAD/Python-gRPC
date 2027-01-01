@@ -35,7 +35,7 @@ export const handleTelemetryRoutes: MockRouteHandler = async (ctx) => {
     if (!requireMockUser(ctx)) return true;
 
     const filterBldg =
-      site === "place1" ? buildingId : url.searchParams.get("building_id");
+      site === "site" ? buildingId : url.searchParams.get("building_id");
     const filterDev = url.searchParams.get("device_id") ?? "*";
 
     res.writeHead(200, {
@@ -129,7 +129,7 @@ export const handleTelemetryRoutes: MockRouteHandler = async (ctx) => {
         state.commands.set(cmdId, {
           ...cur,
           status: "acked",
-          ack_message: "Applied on mock Place 1 node",
+          ack_message: "Applied on mock Site node",
           acked_at_unix_ms: Date.now(),
         });
       }
@@ -156,7 +156,7 @@ export const handleTelemetryRoutes: MockRouteHandler = async (ctx) => {
   if (path === "/api/devices" && method === "GET") {
     if (!requireMockUser(ctx)) return true;
     const bId =
-      site === "place1" ? buildingId : url.searchParams.get("building_id");
+      site === "site" ? buildingId : url.searchParams.get("building_id");
     const filtered = bId
       ? state.readings.filter((r) => r.building_id === bId)
       : state.readings;
@@ -180,7 +180,7 @@ export const handleTelemetryRoutes: MockRouteHandler = async (ctx) => {
   if (path === "/api/telemetry" && method === "GET") {
     if (!requireMockUser(ctx)) return true;
     const bId =
-      site === "place1" ? buildingId : url.searchParams.get("building_id");
+      site === "site" ? buildingId : url.searchParams.get("building_id");
     const limit = Number(url.searchParams.get("limit") ?? 50);
     const filtered = bId
       ? state.readings.filter((r) => r.building_id === bId)
@@ -192,7 +192,7 @@ export const handleTelemetryRoutes: MockRouteHandler = async (ctx) => {
   if (path === "/api/telemetry/summary" && method === "GET") {
     if (!requireMockUser(ctx)) return true;
     const bId =
-      site === "place1" ? buildingId : url.searchParams.get("building_id");
+      site === "site" ? buildingId : url.searchParams.get("building_id");
     const list = bId
       ? state.readings.filter((r) => r.building_id === bId)
       : state.readings;

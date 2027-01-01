@@ -1,4 +1,4 @@
-# Multi-stage build for @oyivolt/onsite or @oyivolt/central React Router v8 PWA
+# Multi-stage build for @oyivolt/site or @oyivolt/central React Router v8 PWA
 ARG NODE_VERSION=26
 FROM node:${NODE_VERSION}-alpine AS build
 
@@ -8,7 +8,7 @@ RUN npm install -g pnpm@10.25.0
 
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY packages/shared/package.json ./packages/shared/
-COPY apps/onsite/package.json ./apps/onsite/
+COPY apps/site/package.json ./apps/site/
 COPY apps/central/package.json ./apps/central/
 RUN pnpm install --frozen-lockfile
 
@@ -19,7 +19,7 @@ RUN pnpm --filter @oyivolt/${APP_NAME} build
 FROM caddy:2.11-alpine AS runtime
 
 ARG APP_NAME=central
-ENV API_UPSTREAM=http://external-service:8080
+ENV API_UPSTREAM=http://central-service:8080
 
 COPY Caddyfile /etc/caddy/Caddyfile
 COPY --from=build /app/apps/${APP_NAME}/build/client /srv

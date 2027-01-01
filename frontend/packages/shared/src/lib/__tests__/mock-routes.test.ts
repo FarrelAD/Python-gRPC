@@ -60,7 +60,7 @@ function createFakeRes(): {
 }
 
 async function runMock(
-  site: "place1" | "place2",
+  site: "site" | "central",
   method: string,
   rawUrl: string,
   opts?: { body?: unknown; token?: string }
@@ -86,14 +86,14 @@ async function runMock(
 
 describe("Modular Vite mock routes", () => {
   it("returns valid health readiness payload", async () => {
-    const out = await runMock("place1", "GET", "/health/ready");
+    const out = await runMock("site", "GET", "/health/ready");
     expect(out.handled).toBe(true);
     expect(out.status).toBe(200);
     expect(ReadinessResponseSchema.parse(out.body).status).toBe("ready");
   });
 
   it("logs in tech on place1 and validates LoginResponseSchema", async () => {
-    const out = await runMock("place1", "POST", "/api/auth/login", {
+    const out = await runMock("site", "POST", "/api/auth/login", {
       body: { username: "tech", password: "tech" },
     });
     expect(out.handled).toBe(true);
@@ -103,7 +103,7 @@ describe("Modular Vite mock routes", () => {
   });
 
   it("blocks tech from place2 login with 403", async () => {
-    const out = await runMock("place2", "POST", "/api/auth/login", {
+    const out = await runMock("central", "POST", "/api/auth/login", {
       body: { username: "tech", password: "tech" },
     });
     expect(out.handled).toBe(true);
@@ -111,32 +111,32 @@ describe("Modular Vite mock routes", () => {
   });
 
   it("serves admin users, buildings, devices, telemetry, and commands matching Zod schemas", async () => {
-    const login = await runMock("place2", "POST", "/api/auth/login", {
+    const login = await runMock("central", "POST", "/api/auth/login", {
       body: { username: "admin", password: "admin" },
     });
     const token = LoginResponseSchema.parse(login.body).access_token;
 
-    const users = await runMock("place2", "GET", "/api/admin/users", { token });
+    const users = await runMock("central", "GET", "/api/admin/users", { token });
     expect(z.array(UserSummarySchema).parse(users.body).length).toBe(4);
 
-    const bldgs = await runMock("place2", "GET", "/api/buildings", { token });
+    const bldgs = await runMock("central", "GET", "/api/buildings", { token });
     expect(z.array(BuildingSummarySchema).parse(bldgs.body).length).toBe(2);
 
-    const devs = await runMock("place2", "GET", "/api/devices", { token });
+    const devs = await runMock("central", "GET", "/api/devices", { token });
     expect(z.array(DeviceSummarySchema).parse(devs.body).length).toBe(3);
 
-    const tel = await runMock("place2", "GET", "/api/telemetry?limit=5", {
+    const tel = await runMock("central", "GET", "/api/telemetry?limit=5", {
       token,
     });
     expect(z.array(ReadingPayloadSchema).parse(tel.body)).toHaveLength(5);
 
-    const sum = await runMock("place2", "GET", "/api/telemetry/summary", {
+    const sum = await runMock("central", "GET", "/api/telemetry/summary", {
       token,
     });
     expect(TelemetrySummarySchema.parse(sum.body).count).toBeGreaterThan(0);
 
     const cmd = await runMock(
-      "place2",
+      "central",
       "POST",
       "/api/buildings/BLDG-01/commands",
       {
@@ -150,17 +150,17 @@ describe("Modular Vite mock routes", () => {
   });
 
   it("returns unhandled=false for unknown routes so router can passthrough or 501", async () => {
-    const out = await runMock("place1", "GET", "/api/unimplemented-endpoint");
+    const out = await runMock("site", "GET", "/api/unimplemented-endpoint");
     expect(out.handled).toBe(false);
   });
 
   it("handles POST /api/auth/change-password on place2 and rejects place1", async () => {
-    const p1Login = await runMock("place1", "POST", "/api/auth/login", {
+    const p1Login = await runMock("site", "POST", "/api/auth/login", {
       body: { username: "tech", password: "tech" },
     });
     const p1Token = LoginResponseSchema.parse(p1Login.body).access_token;
     const p1Change = await runMock(
-      "place1",
+      "site",
       "POST",
       "/api/auth/change-password",
       {
@@ -170,11 +170,11 @@ describe("Modular Vite mock routes", () => {
     );
     expect(p1Change.status).toBe(403);
 
-    const p2Login = await runMock("place2", "POST", "/api/auth/login", {
+    const p2Login = await runMock("central", "POST", "/api/auth/login", {
       body: { username: "company", password: "company" },
     });
     const p2Token = LoginResponseSchema.parse(p2Login.body).access_token;
-    const ok = await runMock("place2", "POST", "/api/auth/change-password", {
+    const ok = await runMock("central", "POST", "/api/auth/change-password", {
       token: p2Token,
       body: { current_password: "company", new_password: "new-company-pw" },
     });

@@ -1,11 +1,11 @@
-# 2-Site Telemetry Stack:
-#   Place 1 (building-local): ESP32/Simulator -> Mosquitto -> onsite-fastapi -> onsite-postgres
-#   Cross-Site Link (wan-grpc-bridge): onsite-fastapi pushes outbound via gRPC (:50051)
-#   Place 2 (external-network): external-service (gRPC Server + FastAPI) -> external-postgres
+# Site & Central Telemetry Stack:
+#   Site (site-network): ESP32/Simulator -> Mosquitto -> site-service -> site-postgres
+#   Cross-Site Link (wan-grpc-bridge): site-service pushes outbound via gRPC (:50051)
+#   Central (central-network): central-service (gRPC Server + FastAPI) -> central-postgres
 
 services:
   # =============================================================
-  # PLACE 1: BUILDING LOCAL NETWORK (On-Site)
+  # SITE: BUILDING LOCAL NETWORK
   # =============================================================
 
   mqtt-broker:
@@ -32,7 +32,7 @@ services:
       retries: 3
       start_period: 5s
     networks:
-      building-local:
+      site-network:
         aliases:
           - broker.site.internal
     restart: unless-stopped
@@ -50,7 +50,7 @@ services:
     depends_on:
       mqtt-broker:
         condition: service_healthy
-      onsite-fastapi:
+      site-service:
         condition: service_healthy
     environment:
       - LOG_LEVEL=${LOG_LEVEL:-INFO}
@@ -58,10 +58,10 @@ services:
       - path: .env
         required: false
     networks:
-      building-local:
+      site-network:
     restart: unless-stopped
 
-  onsite-postgres:
+  site-postgres:
     image: postgres:18-alpine
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-telemetry}
@@ -71,7 +71,7 @@ services:
       - path: .env
         required: false
     volumes:
-      - onsite_postgres_data:/var/lib/postgresql
+      - site_postgres_data:/var/lib/postgresql
     healthcheck:
       test:
         [
@@ -83,22 +83,22 @@ services:
       retries: 5
       start_period: 10s
     networks:
-      building-local:
+      site-network:
         aliases:
           - postgres.site.internal
     restart: unless-stopped
 
-  onsite-migrate:
-    image: ${IMAGE_NAME:-oyivolt-mbem}-onsite:${IMAGE_TAG:-latest}
+  site-migrate:
+    image: ${IMAGE_NAME:-oyivolt-mbem}-site:${IMAGE_TAG:-latest}
     build:
       context: .
       dockerfile: Dockerfile
       args:
         PYTHON_VERSION: ${PYTHON_VERSION:-3.14}
-        SERVICE_EXTRAS: onsite
-    command: migrate-onsite
+        SERVICE_EXTRAS: site
+    command: migrate-site
     depends_on:
-      onsite-postgres:
+      site-postgres:
         condition: service_healthy
     environment:
       - DATABASE_URL=postgresql://${POSTGRES_USER:-telemetry}:${POSTGRES_PASSWORD:-telemetry}@postgres.site.internal:5432/${POSTGRES_DB:-telemetry}
@@ -106,28 +106,28 @@ services:
       - path: .env
         required: false
     networks:
-      building-local:
+      site-network:
     restart: "no"
 
-  onsite-fastapi:
-    image: ${IMAGE_NAME:-oyivolt-mbem}-onsite:${IMAGE_TAG:-latest}
+  site-service:
+    image: ${IMAGE_NAME:-oyivolt-mbem}-site:${IMAGE_TAG:-latest}
     build:
       context: .
       dockerfile: Dockerfile
       args:
         PYTHON_VERSION: ${PYTHON_VERSION:-3.14}
-        SERVICE_EXTRAS: onsite
-    command: onsite --host 0.0.0.0 --port 8000 --mqtt-host broker.site.internal --mqtt-port 1883 --external-grpc-target external.cloud.internal:50051
+        SERVICE_EXTRAS: site
+    command: site --host 0.0.0.0 --port 8000 --mqtt-host broker.site.internal --mqtt-port 1883 --central-grpc-target central.internal:50051
     ports:
       - "8000:8000"
     depends_on:
       mqtt-broker:
         condition: service_healthy
-      onsite-postgres:
+      site-postgres:
         condition: service_healthy
-      onsite-migrate:
+      site-migrate:
         condition: service_completed_successfully
-      external-service:
+      central-service:
         condition: service_healthy
     healthcheck:
       test:
@@ -147,10 +147,10 @@ services:
       - MQTT_BROKER_HOST=broker.site.internal
       - MQTT_BROKER_PORT=1883
       - DATABASE_URL=postgresql://${POSTGRES_USER:-telemetry}:${POSTGRES_PASSWORD:-telemetry}@postgres.site.internal:5432/${POSTGRES_DB:-telemetry}
-      - EXTERNAL_GRPC_TARGET=external.cloud.internal:50051
-      - EXTERNAL_HTTP_URL=http://external.cloud.internal:8080
-      - EXTERNAL_GRPC_AUTH_TOKEN=${GRPC_AUTH_TOKEN:-}
-      - API_AUTH_TOKEN=${ONSITE_API_AUTH_TOKEN:-}
+      - CENTRAL_GRPC_TARGET=central.internal:50051
+      - CENTRAL_HTTP_URL=http://central.internal:8080
+      - CENTRAL_GRPC_AUTH_TOKEN=${GRPC_AUTH_TOKEN:-}
+      - API_AUTH_TOKEN=${SITE_API_AUTH_TOKEN:-}
       - AUTH_JWT_SECRET=${AUTH_JWT_SECRET:-}
       - AUTH_TOKEN_TTL_S=${AUTH_TOKEN_TTL_S:-3600}
       - AUTH_ADMIN_USERNAME=${AUTH_ADMIN_USERNAME:-admin}
@@ -159,58 +159,58 @@ services:
       - path: .env
         required: false
     networks:
-      building-local:
+      site-network:
       wan-grpc-bridge:
     restart: unless-stopped
 
   # =============================================================
-  # PLACE 2: OUTSIDE NETWORK (External FastAPI + gRPC Server)
+  # CENTRAL: HQ / MULTI-BUILDING PLATFORM (FastAPI + gRPC Server)
   # =============================================================
 
-  external-postgres:
+  central-postgres:
     image: postgres:18-alpine
     environment:
-      POSTGRES_USER: ${EXTERNAL_POSTGRES_USER:-telemetry}
-      POSTGRES_PASSWORD: ${EXTERNAL_POSTGRES_PASSWORD:-telemetry}
-      POSTGRES_DB: ${EXTERNAL_POSTGRES_DB:-telemetry}
+      POSTGRES_USER: ${CENTRAL_POSTGRES_USER:-telemetry}
+      POSTGRES_PASSWORD: ${CENTRAL_POSTGRES_PASSWORD:-telemetry}
+      POSTGRES_DB: ${CENTRAL_POSTGRES_DB:-telemetry}
     env_file:
       - path: .env
         required: false
     volumes:
-      - external_postgres_data:/var/lib/postgresql
+      - central_postgres_data:/var/lib/postgresql
     healthcheck:
       test:
         [
           "CMD-SHELL",
-          "pg_isready -U ${EXTERNAL_POSTGRES_USER:-telemetry} -d ${EXTERNAL_POSTGRES_DB:-telemetry}",
+          "pg_isready -U ${CENTRAL_POSTGRES_USER:-telemetry} -d ${CENTRAL_POSTGRES_DB:-telemetry}",
         ]
       interval: 5s
       timeout: 3s
       retries: 5
       start_period: 10s
     networks:
-      external-network:
+      central-network:
         aliases:
-          - postgres.external.internal
+          - postgres.central.internal
     restart: unless-stopped
 
-  external-migrate:
-    image: ${IMAGE_NAME:-oyivolt-mbem}-external:${IMAGE_TAG:-latest}
+  central-migrate:
+    image: ${IMAGE_NAME:-oyivolt-mbem}-central:${IMAGE_TAG:-latest}
     build:
       context: .
       dockerfile: Dockerfile
       args:
         PYTHON_VERSION: ${PYTHON_VERSION:-3.14}
-        SERVICE_EXTRAS: external
-    command: migrate-external
+        SERVICE_EXTRAS: central
+    command: migrate-central
     depends_on:
-      external-postgres:
+      central-postgres:
         condition: service_healthy
     environment:
-      - DATABASE_URL=postgresql://${EXTERNAL_POSTGRES_USER:-telemetry}:${EXTERNAL_POSTGRES_PASSWORD:-telemetry}@postgres.external.internal:5432/${EXTERNAL_POSTGRES_DB:-telemetry}
+      - DATABASE_URL=postgresql://${CENTRAL_POSTGRES_USER:-telemetry}:${CENTRAL_POSTGRES_PASSWORD:-telemetry}@postgres.central.internal:5432/${CENTRAL_POSTGRES_DB:-telemetry}
       - GRPC_AUTH_TOKEN=${GRPC_AUTH_TOKEN:-}
       - GRPC_BUILDING_TOKENS=${GRPC_BUILDING_TOKENS:-}
-      - API_AUTH_TOKEN=${EXTERNAL_API_AUTH_TOKEN:-}
+      - API_AUTH_TOKEN=${CENTRAL_API_AUTH_TOKEN:-}
       - AUTH_JWT_SECRET=${AUTH_JWT_SECRET:-}
       - AUTH_TOKEN_TTL_S=${AUTH_TOKEN_TTL_S:-3600}
       - AUTH_ADMIN_USERNAME=${AUTH_ADMIN_USERNAME:-admin}
@@ -219,25 +219,25 @@ services:
       - path: .env
         required: false
     networks:
-      external-network:
+      central-network:
     restart: "no"
 
-  external-service:
-    image: ${IMAGE_NAME:-oyivolt-mbem}-external:${IMAGE_TAG:-latest}
+  central-service:
+    image: ${IMAGE_NAME:-oyivolt-mbem}-central:${IMAGE_TAG:-latest}
     build:
       context: .
       dockerfile: Dockerfile
       args:
         PYTHON_VERSION: ${PYTHON_VERSION:-3.14}
-        SERVICE_EXTRAS: external
-    command: external --grpc-host 0.0.0.0 --grpc-port 50051 --http-host 0.0.0.0 --http-port 8080
+        SERVICE_EXTRAS: central
+    command: central --grpc-host 0.0.0.0 --grpc-port 50051 --http-host 0.0.0.0 --http-port 8080
     ports:
       - "50051:50051"
       - "8080:8080"
     depends_on:
-      external-postgres:
+      central-postgres:
         condition: service_healthy
-      external-migrate:
+      central-migrate:
         condition: service_completed_successfully
     healthcheck:
       test:
@@ -257,10 +257,10 @@ services:
       - GRPC_PORT=50051
       - HTTP_HOST=0.0.0.0
       - HTTP_PORT=8080
-      - DATABASE_URL=postgresql://${EXTERNAL_POSTGRES_USER:-telemetry}:${EXTERNAL_POSTGRES_PASSWORD:-telemetry}@postgres.external.internal:5432/${EXTERNAL_POSTGRES_DB:-telemetry}
+      - DATABASE_URL=postgresql://${CENTRAL_POSTGRES_USER:-telemetry}:${CENTRAL_POSTGRES_PASSWORD:-telemetry}@postgres.central.internal:5432/${CENTRAL_POSTGRES_DB:-telemetry}
       - GRPC_AUTH_TOKEN=${GRPC_AUTH_TOKEN:-}
       - GRPC_BUILDING_TOKENS=${GRPC_BUILDING_TOKENS:-}
-      - API_AUTH_TOKEN=${EXTERNAL_API_AUTH_TOKEN:-}
+      - API_AUTH_TOKEN=${CENTRAL_API_AUTH_TOKEN:-}
       - AUTH_JWT_SECRET=${AUTH_JWT_SECRET:-}
       - AUTH_TOKEN_TTL_S=${AUTH_TOKEN_TTL_S:-3600}
       - AUTH_ADMIN_USERNAME=${AUTH_ADMIN_USERNAME:-admin}
@@ -271,30 +271,30 @@ services:
     networks:
       wan-grpc-bridge:
         aliases:
-          - external.cloud.internal
-      external-network:
+          - central.internal
+      central-network:
     restart: unless-stopped
 
-  onsite-frontend:
-    image: ${IMAGE_NAME:-oyivolt-mbem}-onsite-frontend:${IMAGE_TAG:-latest}
+  site-frontend:
+    image: ${IMAGE_NAME:-oyivolt-mbem}-site-frontend:${IMAGE_TAG:-latest}
     build:
       context: ./frontend
       dockerfile: Dockerfile
       args:
-        APP_NAME: onsite
+        APP_NAME: site
     ports:
-      - "${ONSITE_FRONTEND_PORT:-3001}:80"
+      - "${SITE_FRONTEND_PORT:-3001}:80"
     environment:
-      - API_UPSTREAM=http://onsite-fastapi:8000
+      - API_UPSTREAM=http://site-service:8000
     depends_on:
-      onsite-fastapi:
+      site-service:
         condition: service_healthy
     networks:
-      building-local:
+      site-network:
     restart: unless-stopped
 
-  external-frontend:
-    image: ${IMAGE_NAME:-oyivolt-mbem}-external-frontend:${IMAGE_TAG:-latest}
+  central-frontend:
+    image: ${IMAGE_NAME:-oyivolt-mbem}-central-frontend:${IMAGE_TAG:-latest}
     build:
       context: ./frontend
       dockerfile: Dockerfile
@@ -303,34 +303,34 @@ services:
     ports:
       - "${FRONTEND_PORT:-3000}:80"
     environment:
-      - API_UPSTREAM=${FRONTEND_API_UPSTREAM:-http://external-service:8080}
+      - API_UPSTREAM=${FRONTEND_API_UPSTREAM:-http://central-service:8080}
     depends_on:
-      external-service:
+      central-service:
         condition: service_healthy
     networks:
-      external-network:
+      central-network:
     restart: unless-stopped
 
   # =============================================================
   # OPTIONAL SECOND BUILDING (--profile multi-building)
   # =============================================================
 
-  onsite-fastapi-b:
-    image: ${IMAGE_NAME:-oyivolt-mbem}-onsite:${IMAGE_TAG:-latest}
+  site-service-b:
+    image: ${IMAGE_NAME:-oyivolt-mbem}-site:${IMAGE_TAG:-latest}
     profiles: ["multi-building"]
     build:
       context: .
       dockerfile: Dockerfile
       args:
         PYTHON_VERSION: ${PYTHON_VERSION:-3.14}
-        SERVICE_EXTRAS: onsite
-    command: onsite --host 0.0.0.0 --port 8001 --mqtt-host broker.site.internal --mqtt-port 1883 --external-grpc-target external.cloud.internal:50051
+        SERVICE_EXTRAS: site
+    command: site --host 0.0.0.0 --port 8001 --mqtt-host broker.site.internal --mqtt-port 1883 --central-grpc-target central.internal:50051
     ports:
       - "8001:8001"
     depends_on:
       mqtt-broker:
         condition: service_healthy
-      external-service:
+      central-service:
         condition: service_healthy
     environment:
       - LOG_LEVEL=${LOG_LEVEL:-INFO}
@@ -339,10 +339,10 @@ services:
       - MQTT_BROKER_HOST=broker.site.internal
       - MQTT_BROKER_PORT=1883
       - MQTT_TOPIC=buildings/bldg-02/devices/+/telemetry
-      - EXTERNAL_GRPC_TARGET=external.cloud.internal:50051
-      - EXTERNAL_GRPC_AUTH_TOKEN=${BLDG_02_GRPC_AUTH_TOKEN:-${GRPC_AUTH_TOKEN:-}}
+      - CENTRAL_GRPC_TARGET=central.internal:50051
+      - CENTRAL_GRPC_AUTH_TOKEN=${BLDG_02_GRPC_AUTH_TOKEN:-${GRPC_AUTH_TOKEN:-}}
     networks:
-      building-local:
+      site-network:
       wan-grpc-bridge:
     restart: unless-stopped
 
@@ -359,25 +359,25 @@ services:
     depends_on:
       mqtt-broker:
         condition: service_healthy
-      onsite-fastapi-b:
+      site-service-b:
         condition: service_started
     environment:
       - LOG_LEVEL=${LOG_LEVEL:-INFO}
     networks:
-      building-local:
+      site-network:
     restart: unless-stopped
 
 networks:
-  building-local:
-    name: building-local-network
+  site-network:
+    name: site-network
     driver: bridge
   wan-grpc-bridge:
     name: wan-grpc-bridge-network
     driver: bridge
-  external-network:
-    name: external-network
+  central-network:
+    name: central-network
     driver: bridge
 
 volumes:
-  onsite_postgres_data:
-  external_postgres_data:
+  site_postgres_data:
+  central_postgres_data:

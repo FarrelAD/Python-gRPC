@@ -1,4 +1,4 @@
-"""Shared authentication endpoints (/api/auth/status, /login, /me) for Place 1 and Place 2."""
+"""Shared authentication endpoints (/api/auth/status, /login, /me) for Site and Central."""
 
 from collections.abc import Callable
 from typing import Annotated
@@ -65,7 +65,7 @@ def make_auth_router(
     limiter: Limiter | None = None,
     auth_rate_limit: str = "15/minute",
 ) -> APIRouter:
-    """Create the shared /api/auth router for Place 1 or Place 2."""
+    """Create the shared /api/auth router for Site or Central."""
     router = APIRouter(prefix="/api/auth", tags=["Auth"])
     active_limiter = limiter or create_limiter()
 
@@ -133,7 +133,7 @@ def make_auth_router(
         body: ChangePasswordRequest,
         user: Annotated[AuthenticatedUser, Depends(auth_dep)],
     ) -> ChangePasswordResponse:
-        if site == "place1":
+        if site == "site":
             raise HTTPException(
                 status_code=403,
                 detail="Password changes must be performed on the Central portal",

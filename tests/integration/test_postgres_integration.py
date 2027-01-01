@@ -27,13 +27,11 @@ _REPO_ROOT = Path(__file__).resolve().parents[2]
 
 
 def _run_migrations(
-    connection_url: str, config_name: str = "alembic.onsite.ini"
+    connection_url: str, config_name: str = "alembic.site.ini"
 ) -> str | None:
     cfg = Config(str(_REPO_ROOT / config_name))
     script_loc = (
-        "migrations/onsite"
-        if config_name == "alembic.onsite.ini"
-        else "migrations/external"
+        "migrations/site" if config_name == "alembic.site.ini" else "migrations/central"
     )
     cfg.set_main_option("script_location", str(_REPO_ROOT / script_loc))
     cfg.set_main_option("sqlalchemy.url", normalize_postgres_url(connection_url))

@@ -84,7 +84,7 @@ export default function CentralSettingsPage() {
       <div className="flex flex-col gap-1">
         <h1 className="text-2xl font-semibold tracking-tight">Settings</h1>
         <p className="text-sm text-muted-foreground">
-          Place 2 Central connection, appearance, and PWA diagnostics.
+          Central connection, appearance, and PWA diagnostics.
         </p>
       </div>
 

@@ -1,0 +1,21 @@
+# Site (Building LAN Server) variables. Copy to `site.yml` (gitignored).
+site_domain: energy.local
+
+postgres_user: telemetry
+postgres_password: change-me-strong-site-password
+postgres_db: telemetry
+
+# Outbound gRPC target on Central (via Caddy TLS)
+central_grpc_target: grpc.example.com:443
+central_grpc_tls: true
+
+# UFW firewall ports for Site (SSH, HTTP/HTTPS LAN UI, MQTT for ESP32)
+open_ports:
+  - "22/tcp"
+  - "80/tcp"
+  - "443/tcp"
+  - "1883/tcp"
+
+# Shared service-to-service gRPC token (must match central.yml)
+grpc_auth_token: change-me-strong-grpc-token
+site_api_auth_token: ""

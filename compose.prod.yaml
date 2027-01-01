@@ -1,73 +1,73 @@
 services:
   # =============================================================
-  # PLACE 1 PRODUCTION INGRESS (Building LAN Reverse Proxy)
+  # SITE PRODUCTION INGRESS (Building LAN Reverse Proxy)
   # =============================================================
-  onsite-fastapi:
+  site-service:
     ports: !override
       - "127.0.0.1:8000:8000"
 
-  onsite-frontend:
+  site-frontend:
     ports: !override
       - "127.0.0.1:3001:80"
 
-  onsite-caddy:
+  site-caddy:
     image: caddy:2.11-alpine
     profiles: ["site"]
     ports:
-      - "${ONSITE_HTTP_PORT:-80}:80"
-      - "${ONSITE_HTTPS_PORT:-443}:443"
+      - "${SITE_HTTP_PORT:-80}:80"
+      - "${SITE_HTTPS_PORT:-443}:443"
     environment:
-      - ONSITE_DOMAIN=${ONSITE_DOMAIN:-localhost}
+      - SITE_DOMAIN=${SITE_DOMAIN:-localhost}
     volumes:
-      - ./infrastructure/caddy/Caddyfile.onsite:/etc/caddy/Caddyfile:ro
-      - onsite_caddy_data:/data
-      - onsite_caddy_config:/config
+      - ./infrastructure/caddy/Caddyfile.site:/etc/caddy/Caddyfile:ro
+      - site_caddy_data:/data
+      - site_caddy_config:/config
     depends_on:
-      onsite-fastapi:
+      site-service:
         condition: service_healthy
-      onsite-frontend:
+      site-frontend:
         condition: service_healthy
     networks:
-      building-local:
+      site-network:
     restart: unless-stopped
 
   # =============================================================
-  # PLACE 2 PRODUCTION INGRESS (Public HTTPS + gRPC-over-TLS)
+  # CENTRAL PRODUCTION INGRESS (Public HTTPS + gRPC-over-TLS)
   # =============================================================
-  external-service:
+  central-service:
     ports: !override
       - "127.0.0.1:8080:8080"
       - "127.0.0.1:50051:50051"
 
-  external-frontend:
+  central-frontend:
     ports: !override
       - "127.0.0.1:3000:80"
 
-  external-caddy:
+  central-caddy:
     image: caddy:2.11-alpine
-    profiles: ["external"]
+    profiles: ["central"]
     ports:
-      - "${EXTERNAL_HTTP_PORT:-80}:80"
-      - "${EXTERNAL_HTTPS_PORT:-443}:443"
+      - "${CENTRAL_HTTP_PORT:-80}:80"
+      - "${CENTRAL_HTTPS_PORT:-443}:443"
     environment:
       - DOMAIN=${DOMAIN:-localhost}
       - GRPC_DOMAIN=${GRPC_DOMAIN:-grpc.localhost}
     volumes:
-      - ./infrastructure/caddy/Caddyfile.external:/etc/caddy/Caddyfile:ro
-      - external_caddy_data:/data
-      - external_caddy_config:/config
+      - ./infrastructure/caddy/Caddyfile.central:/etc/caddy/Caddyfile:ro
+      - central_caddy_data:/data
+      - central_caddy_config:/config
     depends_on:
-      external-service:
+      central-service:
         condition: service_healthy
-      external-frontend:
+      central-frontend:
         condition: service_healthy
     networks:
       wan-grpc-bridge:
-      external-network:
+      central-network:
     restart: unless-stopped
 
 volumes:
-  onsite_caddy_data:
-  onsite_caddy_config:
-  external_caddy_data:
-  external_caddy_config:
+  site_caddy_data:
+  site_caddy_config:
+  central_caddy_data:
+  central_caddy_config:

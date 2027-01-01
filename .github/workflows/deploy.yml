@@ -82,7 +82,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        service: [onsite, external]
+        service: [site, central]
     permissions:
       contents: read
       packages: write

@@ -1,4 +1,4 @@
-"""User storage abstractions (In-Memory and SQLAlchemy) for Place 2 and Place 1."""
+"""User storage abstractions (In-Memory and SQLAlchemy) for Central and Site."""
 
 from __future__ import annotations
 
@@ -15,7 +15,7 @@ from oyivolt_mbem.core.storage.repository import normalize_postgres_url
 
 
 class UserStore(Protocol):
-    """Async user repository interface shared by Place 2 and Place 1."""
+    """Async user repository interface shared by Central and Site."""
 
     async def get_user(self, username: str) -> UserRecord | None: ...
 
@@ -58,7 +58,7 @@ class InMemoryUserStore:
 
 
 class SqlAlchemyUserStore:
-    """PostgreSQL-backed user store shared by ExternalUserModel and OnsiteUserCacheModel."""
+    """PostgreSQL-backed user store shared by CentralUserModel and SiteUserCacheModel."""
 
     def __init__(
         self,

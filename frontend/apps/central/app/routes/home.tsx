@@ -132,7 +132,7 @@ export default function CentralHomePage() {
             Fleet Overview
           </h1>
           <p className="text-sm text-muted-foreground">
-            Multi-building electrical telemetry aggregated via gRPC from Place 1
+            Multi-building electrical telemetry aggregated via gRPC from Site nodes
             sites.
           </p>
         </div>
@@ -155,7 +155,7 @@ export default function CentralHomePage() {
 
       {error && (
         <Alert variant="destructive">
-          <AlertTitle>Unable to reach Place 2 API</AlertTitle>
+          <AlertTitle>Unable to reach Central API</AlertTitle>
           <AlertDescription>
             {error instanceof Error
               ? error.message
@@ -240,7 +240,7 @@ export default function CentralHomePage() {
               <Building2 className="size-8 text-muted-foreground" />
               <p className="font-medium">No buildings reported yet</p>
               <p className="text-sm text-muted-foreground">
-                Start an on-site Place 1 forwarder to see buildings appear here.
+                Start a Site forwarder to see buildings appear here.
               </p>
             </CardContent>
           </Card>
@@ -306,7 +306,7 @@ export default function CentralHomePage() {
         <CardHeader>
           <CardTitle className="text-base">Live Telemetry Stream</CardTitle>
           <CardDescription>
-            Real-time readings arriving at Place 2 over{" "}
+            Real-time readings arriving at Central over{" "}
             <code>/api/telemetry/live</code>
           </CardDescription>
         </CardHeader>

@@ -155,13 +155,12 @@ export function ProfileView({ site }: { site: SiteType }) {
             </CardDescription>
           </CardHeader>
           <CardContent>
-            {site === "place1" ? (
+            {site === "site" ? (
               <Alert>
                 <AlertTitle>Managed on Central Portal</AlertTitle>
                 <AlertDescription>
-                  This on-site node uses a synced user cache. Please change your
-                  password on the Central (Place 2) portal so all buildings stay
-                  in sync.
+                  This site node uses a synced user cache. Please change your
+                  password on the Central portal so all buildings stay in sync.
                 </AlertDescription>
               </Alert>
             ) : (

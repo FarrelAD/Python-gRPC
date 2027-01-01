@@ -1,6 +1,6 @@
 ---
-- name: Bootstrap Ubuntu/Debian hosts (Docker + UFW) for Place 1 and Place 2
-  hosts: onsite:external
+- name: Bootstrap Ubuntu/Debian hosts (Docker + UFW) for Site and Central
+  hosts: site:central
   become: true
 
   roles:

@@ -1,4 +1,4 @@
-"""Authentication, password hashing, HS256 JWT, and RBAC helpers for Place 1 and Place 2."""
+"""Authentication, password hashing, HS256 JWT, and RBAC helpers for Site and Central."""
 
 from __future__ import annotations
 
@@ -16,7 +16,7 @@ from jwt import InvalidTokenError
 from pydantic import BaseModel, Field
 
 UserRole = Literal["admin", "company_manager", "building_manager", "operator"]
-SiteType = Literal["place1", "place2"]
+SiteType = Literal["site", "central"]
 
 
 class AuthenticatedUser(BaseModel):
@@ -101,11 +101,11 @@ def can_access_site(
     site: SiteType,
     building_id: str | None = None,
 ) -> bool:
-    """Enforce Place 1 vs Place 2 site and building perimeter rules."""
-    if site == "place2":
+    """Enforce Site vs Central perimeter and building rules."""
+    if site == "central":
         return user.role in ("admin", "company_manager")
 
-    # Place 1 (local site)
+    # Site (local building)
     if user.role in ("admin", "company_manager"):
         return True
     if "*" in user.allowed_buildings:
@@ -119,7 +119,7 @@ def make_api_auth_dependency(
     expected_token: str | None = None,
     *,
     jwt_secret: str | None = None,
-    site: SiteType = "place2",
+    site: SiteType = "central",
     building_id: str | None = None,
     auth_required: bool = False,
 ) -> Callable[[str | None, str | None], AuthenticatedUser]:

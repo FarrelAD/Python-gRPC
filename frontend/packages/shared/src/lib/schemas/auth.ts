@@ -7,7 +7,7 @@ export const UserRoleSchema = z.enum([
   "operator",
 ]);
 
-export const SiteTypeSchema = z.enum(["place1", "place2"]);
+export const SiteTypeSchema = z.enum(["site", "central"]);
 
 export const AuthenticatedUserSchema = z.object({
   username: z.string(),

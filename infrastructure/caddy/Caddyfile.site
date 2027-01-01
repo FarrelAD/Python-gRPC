@@ -1,0 +1,27 @@
+# Site (Building LAN) Reverse Proxy for Local Monitoring PWA + Site Service.
+# Uses `tls internal` so LAN HTTPS works without public internet or Let's Encrypt.
+{$SITE_DOMAIN:localhost} {
+	tls internal
+
+	handle /api/* {
+		reverse_proxy site-service:8000 {
+			flush_interval -1
+		}
+	}
+
+	handle /health/* {
+		reverse_proxy site-service:8000
+	}
+
+	handle /docs* {
+		reverse_proxy site-service:8000
+	}
+
+	handle /openapi.json {
+		reverse_proxy site-service:8000
+	}
+
+	handle {
+		reverse_proxy site-frontend:80
+	}
+}

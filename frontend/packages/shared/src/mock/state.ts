@@ -40,7 +40,7 @@ function makeInitialReadings(
   const now = Date.now();
   const list: ReadingPayload[] = [];
   const devices =
-    site === "place1"
+    site === "site"
       ? [
           { b: buildingId, d: "ESP32-PZEM-01", s: 0 },
           { b: buildingId, d: "ESP32-PZEM-02", s: 1 },

@@ -5,8 +5,8 @@ from __future__ import annotations
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from oyivolt_mbem.apps.external_service.app import create_app as create_external_app
-from oyivolt_mbem.apps.external_service.config import ExternalSettings
+from oyivolt_mbem.apps.central_service.app import create_app as create_central_app
+from oyivolt_mbem.apps.central_service.config import CentralSettings
 from oyivolt_mbem.core.common.auth import make_api_auth_dependency
 from oyivolt_mbem.core.common.auth_router import make_auth_router
 from oyivolt_mbem.core.common.errors import register_exception_handlers
@@ -15,8 +15,8 @@ from oyivolt_mbem.core.common.user_store import InMemoryUserStore
 
 
 def test_correlation_id_and_problem_details_on_validation_error() -> None:
-    app = create_external_app(
-        ExternalSettings(
+    app = create_central_app(
+        CentralSettings(
             database_url=None,
             grpc_port=0,
             auth_jwt_secret="test-secret-key-for-unit-test-only",
@@ -79,12 +79,12 @@ def test_auth_login_rate_limit_returns_429() -> None:
     app.state.user_store = InMemoryUserStore()
 
     auth_dep = make_api_auth_dependency(
-        None, jwt_secret=app.state.jwt_secret, site="place2"
+        None, jwt_secret=app.state.jwt_secret, site="central"
     )
     app.include_router(
         make_auth_router(
             auth_dep=auth_dep,
-            site="place2",
+            site="central",
             limiter=limiter,
             auth_rate_limit="2/minute",
         )

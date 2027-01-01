@@ -4,10 +4,10 @@ from __future__ import annotations
 
 from fastapi.testclient import TestClient
 
-from oyivolt_mbem.apps.external_service.app import create_app as create_external_app
-from oyivolt_mbem.apps.external_service.config import ExternalSettings
-from oyivolt_mbem.apps.onsite_fastapi.app import create_app as create_onsite_app
-from oyivolt_mbem.apps.onsite_fastapi.config import OnsiteSettings
+from oyivolt_mbem.apps.central_service.app import create_app as create_central_app
+from oyivolt_mbem.apps.central_service.config import CentralSettings
+from oyivolt_mbem.apps.site_service.app import create_app as create_site_app
+from oyivolt_mbem.apps.site_service.config import SiteSettings
 from oyivolt_mbem.core.common.auth import (
     AuthenticatedUser,
     UserRecord,
@@ -52,27 +52,27 @@ def test_rbac_site_matrix() -> None:
     )
 
     # Place 2 (Central): only admin & company_manager allowed
-    assert can_access_site(admin, site="place2")
-    assert can_access_site(company_mgr, site="place2")
-    assert not can_access_site(operator, site="place2")
-    assert not can_access_site(bldg_mgr, site="place2")
+    assert can_access_site(admin, site="central")
+    assert can_access_site(company_mgr, site="central")
+    assert not can_access_site(operator, site="central")
+    assert not can_access_site(bldg_mgr, site="central")
 
     # Place 1 (On-Site): operator can visit any; building_manager only assigned building
-    assert can_access_site(operator, site="place1", building_id="BLDG-01")
-    assert can_access_site(operator, site="place1", building_id="BLDG-02")
-    assert can_access_site(bldg_mgr, site="place1", building_id="BLDG-01")
-    assert not can_access_site(bldg_mgr, site="place1", building_id="BLDG-02")
+    assert can_access_site(operator, site="site", building_id="BLDG-01")
+    assert can_access_site(operator, site="site", building_id="BLDG-02")
+    assert can_access_site(bldg_mgr, site="site", building_id="BLDG-01")
+    assert not can_access_site(bldg_mgr, site="site", building_id="BLDG-02")
 
 
 def test_external_auth_admin_and_internal_sync() -> None:
-    cfg = ExternalSettings(
+    cfg = CentralSettings(
         grpc_port=0,
         auth_jwt_secret="test-jwt-secret",
         auth_admin_username="admin",
         auth_admin_password="admin-password",
         grpc_auth_token="sync-secret",
     )
-    app = create_external_app(cfg)
+    app = create_central_app(cfg)
     with TestClient(app) as client:
         # Public status
         status_res = client.get("/api/auth/status")
@@ -155,11 +155,11 @@ def test_external_auth_admin_and_internal_sync() -> None:
 
 
 def test_onsite_login_with_synced_users() -> None:
-    cfg = OnsiteSettings(
+    cfg = SiteSettings(
         building_id="BLDG-01",
         auth_jwt_secret="test-jwt-secret",
     )
-    app = create_onsite_app(cfg)
+    app = create_site_app(cfg)
     with TestClient(app) as client:
         # Simulate synced users from Place 2
         import asyncio
@@ -217,11 +217,11 @@ def test_onsite_login_with_synced_users() -> None:
 
 
 def test_change_own_password_place2() -> None:
-    cfg = ExternalSettings(
+    cfg = CentralSettings(
         auth_jwt_secret="test-jwt-secret",
         auth_admin_password="admin-password",
     )
-    app = create_external_app(cfg)
+    app = create_central_app(cfg)
     with TestClient(app) as client:
         login = client.post(
             "/api/auth/login",
@@ -267,31 +267,31 @@ def test_change_own_password_place2() -> None:
         )
 
 
-def test_derive_external_http_url_handles_explicit_local_and_tls() -> None:
-    from oyivolt_mbem.apps.onsite_fastapi.user_sync import derive_external_http_url
+def test_derive_central_http_url_handles_explicit_local_and_tls() -> None:
+    from oyivolt_mbem.apps.site_service.user_sync import derive_central_http_url
 
     assert (
-        derive_external_http_url(
+        derive_central_http_url(
             "https://cloud.example.com/", "grpc.example.com:443", tls_enabled=True
         )
         == "https://cloud.example.com"
     )
     assert (
-        derive_external_http_url(
+        derive_central_http_url(
             None, "external.cloud.internal:50051", tls_enabled=False
         )
         == "http://external.cloud.internal:8080"
     )
     assert (
-        derive_external_http_url(None, "grpc.example.com:443", tls_enabled=True) is None
+        derive_central_http_url(None, "grpc.example.com:443", tls_enabled=True) is None
     )
-    assert derive_external_http_url(None, None) is None
+    assert derive_central_http_url(None, None) is None
 
 
 async def test_onsite_user_sync_uses_async_httpx() -> None:
     import httpx
 
-    from oyivolt_mbem.apps.onsite_fastapi.user_sync import sync_onsite_users
+    from oyivolt_mbem.apps.site_service.user_sync import sync_site_users
     from oyivolt_mbem.core.common.auth import hash_password
     from oyivolt_mbem.core.common.user_store import InMemoryUserStore
 
@@ -315,8 +315,8 @@ async def test_onsite_user_sync_uses_async_httpx() -> None:
         )
 
     store = InMemoryUserStore()
-    synced = await sync_onsite_users(
-        external_http_url="https://cloud.example.com",
+    synced = await sync_site_users(
+        central_http_url="https://central.example.com",
         building_id="BLDG-01",
         user_store=store,
         auth_token="sync-token",
@@ -325,7 +325,7 @@ async def test_onsite_user_sync_uses_async_httpx() -> None:
     assert synced == 1
     assert captured_auth == ["Bearer sync-token"]
     assert captured_query == [
-        "https://cloud.example.com/api/internal/users-sync?building_id=BLDG-01"
+        "https://central.example.com/api/internal/users-sync?building_id=BLDG-01"
     ]
     user = await store.get_user("op1")
     assert user is not None

@@ -13,7 +13,7 @@ export const handleAuthRoutes: MockRouteHandler = async (ctx) => {
     sendJson(ctx.res, 200, {
       auth_required: true,
       site: ctx.site,
-      building_id: ctx.site === "place1" ? ctx.buildingId : null,
+      building_id: ctx.site === "site" ? ctx.buildingId : null,
     });
     return true;
   }
@@ -60,7 +60,7 @@ export const handleAuthRoutes: MockRouteHandler = async (ctx) => {
   if (ctx.path === "/api/auth/change-password" && ctx.method === "POST") {
     const user = requireMockUser(ctx);
     if (!user) return true;
-    if (ctx.site === "place1") {
+    if (ctx.site === "site") {
       sendJson(ctx.res, 403, {
         detail: "Password changes must be performed on the Central portal",
       });
