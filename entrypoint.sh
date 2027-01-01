@@ -7,7 +7,7 @@ set -e
 # ==============================================================================
 
 show_help() {
-    echo "Python gRPC & MQTT IoT Site/Central Container"
+    echo "OyiVolt MBEM — Multi-Building Energy Monitoring Container"
     echo ""
     echo "Usage: docker run <image> [service_name|command] [args...]"
     echo ""

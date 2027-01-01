@@ -2,7 +2,7 @@
 
 ## Executive Summary
 
-**Multi-Building Energy Monitoring (`multi-building-energy-grpc`)** is an [OyiVolt](https://github.com/OyiVolt) IT & Electrical Engineering research case study implementing a **multi-building IoT electrical telemetry pipeline** built around **PZEM-004T** AC power meter readings, **MQTT**, **FastAPI**, **PostgreSQL 18**, and **gRPC (HTTP/2)**.
+**Multi-Building Energy Monitoring (`multi-building-energy-monitoring`)** is an [OyiVolt](https://github.com/OyiVolt) IT & Electrical Engineering proof-of-concept implementing a **multi-building IoT electrical telemetry & energy monitoring (MBEM) system** built around **PZEM-004T** AC power meter readings, **MQTT**, **FastAPI**, **PostgreSQL 18**, and **gRPC (HTTP/2)** as the Site-to-Central data transfer protocol.
 
 The architecture models **two physically and network-separated tiers** (multiple **Site** buildings reporting to one **Central** multi-building platform):
 

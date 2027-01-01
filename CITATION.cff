@@ -1,5 +1,5 @@
 cff-version: 1.2.0
-title: "Multi-Building Energy Monitoring — Python gRPC & ESP32 Lab"
+title: "Multi-Building Energy Monitoring (OyiVolt MBEM)"
 message: >-
   If you use this project for learning, research, tutorials, or your own
   implementation, please cite or credit OyiVolt using the metadata below.
@@ -11,17 +11,18 @@ authors:
     given-names: Farrel Augusta
     email: farrel.apeiron@gmail.com
     affiliation: OyiVolt
-repository-code: "https://github.com/OyiVolt/multi-building-energy-grpc"
-url: "https://github.com/OyiVolt/multi-building-energy-grpc"
+repository-code: "https://github.com/OyiVolt/multi-building-energy-monitoring"
+url: "https://github.com/OyiVolt/multi-building-energy-monitoring"
 license: MIT
 keywords:
   - energy-monitoring
+  - mbem
   - multi-building
-  - grpc
-  - python
-  - fastapi
-  - mqtt
   - iot
   - pzem-004t
   - esp32
+  - fastapi
+  - mqtt
+  - grpc
+  - python
   - microservices

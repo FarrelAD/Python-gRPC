@@ -1,14 +1,14 @@
 [project]
 name = "oyivolt-mbem"
 version = "0.1.0"
-description = "Multi-building electrical energy monitoring & telemetry lab using Python gRPC (HTTP/2), FastAPI, PostgreSQL, MQTT, and ESP32 + PZEM-004T sensor nodes."
+description = "Proof-of-concept Multi-Building Energy Monitoring (MBEM) system using ESP32 + PZEM-004T, MQTT, FastAPI, PostgreSQL, and gRPC (HTTP/2) for Site-to-Central telemetry transfer."
 authors = [
     {name = "Farrel Augusta Dinata",email = "farrel.apeiron@gmail.com"}
 ]
 license = "MIT"
 readme = "README.md"
 requires-python = ">=3.14,<3.15"
-keywords = ["energy-monitoring", "multi-building", "grpc", "fastapi", "mqtt", "iot", "pzem-004t", "esp32", "microservices", "postgresql"]
+keywords = ["energy-monitoring", "mbem", "multi-building", "iot", "pzem-004t", "esp32", "fastapi", "mqtt", "grpc", "postgresql", "microservices"]
 classifiers = [
     "Development Status :: 4 - Beta",
     "Intended Audience :: Developers",
@@ -25,10 +25,10 @@ dependencies = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/OyiVolt/multi-building-energy-grpc"
-Repository = "https://github.com/OyiVolt/multi-building-energy-grpc"
-Documentation = "https://github.com/OyiVolt/multi-building-energy-grpc/blob/main/docs/architecture.md"
-Issues = "https://github.com/OyiVolt/multi-building-energy-grpc/issues"
+Homepage = "https://github.com/OyiVolt/multi-building-energy-monitoring"
+Repository = "https://github.com/OyiVolt/multi-building-energy-monitoring"
+Documentation = "https://github.com/OyiVolt/multi-building-energy-monitoring/blob/main/docs/architecture.md"
+Issues = "https://github.com/OyiVolt/multi-building-energy-monitoring/issues"
 
 [project.optional-dependencies]
 site = [

@@ -2,7 +2,7 @@
 
 ## Supported Versions
 
-This repository is an active experimental learning project. Security fixes are applied to the latest state of the `main` and `dev` branches.
+This repository is an active proof-of-concept Multi-Building Energy Monitoring (MBEM) project. Security fixes are applied to the latest state of the `main` and `dev` branches.
 
 | Branch / Version | Supported |
 | --- | --- |
@@ -18,12 +18,12 @@ This repository is an active experimental learning project. Security fixes are a
 If you discover a security issue—such as an authentication bypass in `GRPC_AUTH_TOKEN` / `GRPC_BUILDING_TOKENS` / `API_AUTH_TOKEN`, TLS misconfiguration in Caddy or Mosquitto, or an injection/exposure bug—please report it privately via one of the following:
 
 1. **GitHub Private Vulnerability Reporting** (Security tab -> *Report a vulnerability*, when enabled), or
-2. **Email**: send details to **farrel.apeiron@gmail.com** with `[SECURITY] Python-gRPC` in the subject line.
+2. **Email**: send details to **farrel.apeiron@gmail.com** with `[SECURITY] OyiVolt-MBEM` in the subject line.
 
 Please include:
 - A description of the vulnerability and its potential impact.
 - Steps to reproduce or a minimal proof of concept.
-- Affected files or components (e.g., `onsite_fastapi`, `external_service`, `infrastructure/caddy/`, `firmware/esp32-pzem004t/`).
+- Affected files or components (e.g., `site_service`, `central_service`, `frontend/`, `infrastructure/caddy/`, `firmware/esp32-pzem004t/`).
 
 You can expect an acknowledgment within a few days and coordinated disclosure once a fix is ready.
 

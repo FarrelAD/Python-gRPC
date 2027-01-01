@@ -1,12 +1,12 @@
-name: Feature or Learning Topic Request
-description: Suggest an improvement, new gRPC pattern example, or documentation update
+name: Feature or Improvement Request
+description: Suggest an improvement, new MBEM feature, or documentation update
 title: "[Feature]: "
 labels: ["enhancement"]
 body:
   - type: markdown
     attributes:
       value: |
-        Have an idea to improve Python-gRPC or make it easier to learn from? Share it here!
+        Have an idea to improve OyiVolt MBEM or make it easier to use and understand? Share it here!
   - type: textarea
     id: problem
     attributes:
