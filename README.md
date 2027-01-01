@@ -91,7 +91,7 @@ src/oyivolt_mbem/              # OyiVolt MBEM (Multi-Building Energy Monitoring)
       models.py                # OnsiteBase & OnsiteTelemetryReadingModel (synced_at)
       repository.py            # OnsitePostgresRepository (list_unsynced / mark_synced)
       routers/                 # health, devices, telemetry APIRouters
-      __main__.py              # CLI entry point (python -m oyivolt_mbem.apps.onsite_fastapi)
+      __main__.py              # CLI entry point (oyivolt-onsite / python -m oyivolt_mbem.apps.onsite_fastapi)
     external_service/          # Place 2: External FastAPI + Embedded gRPC Server
       app.py                   # FastAPI app factory, embedded grpc.aio.Server, lifespan & CLI
       config.py                # ExternalSettings (pydantic-settings)
@@ -99,10 +99,10 @@ src/oyivolt_mbem/              # OyiVolt MBEM (Multi-Building Energy Monitoring)
       models.py                # ExternalBase & ExternalTelemetryReadingModel
       repository.py            # ExternalPostgresRepository
       routers/                 # health, devices, telemetry APIRouters
-      __main__.py              # CLI entry point (python -m oyivolt_mbem.apps.external_service)
+      __main__.py              # CLI entry point (oyivolt-external / python -m oyivolt_mbem.apps.external_service)
     mqtt_sensor_node/          # Edge-tier: Simulated ESP32 MQTT Sensor Node
       app.py                   # sensor reading & MQTT JSON publishing loop
-      __main__.py              # CLI entry point (python -m oyivolt_mbem.apps.mqtt_sensor_node)
+      __main__.py              # CLI entry point (oyivolt-sensor / python -m oyivolt_mbem.apps.mqtt_sensor_node)
 migrations/                    # Separate Alembic database migrations
   onsite/                      # Place 1 migrations (alembic.onsite.ini)
   external/                    # Place 2 migrations (alembic.external.ini)
@@ -162,14 +162,16 @@ poetry run pre-commit install
 
 ### Option A: Running via Poetry locally
 
+Each service exposes a `[project.scripts]` CLI command (`oyivolt-external`, `oyivolt-onsite`, `oyivolt-sensor`), or can be invoked via `python -m oyivolt_mbem.apps.<service>`.
+
 #### 1. Start the Place 2 External Service (Terminal 1)
 ```bash
-poetry run python -m oyivolt_mbem.apps.external_service --grpc-host 0.0.0.0 --grpc-port 50051 --http-host 0.0.0.0 --http-port 8080
+poetry run oyivolt-external --grpc-host 0.0.0.0 --grpc-port 50051 --http-host 0.0.0.0 --http-port 8080
 ```
 
 #### 2. Start the Place 1 On-Site FastAPI Server (Terminal 2)
 ```bash
-poetry run python -m oyivolt_mbem.apps.onsite_fastapi --host 0.0.0.0 --port 8000 --mqtt-host localhost --mqtt-port 1883 --external-grpc-target localhost:50051
+poetry run oyivolt-onsite --host 0.0.0.0 --port 8000 --mqtt-host localhost --mqtt-port 1883 --external-grpc-target localhost:50051
 ```
 Open your browser at `http://localhost:8000/docs` (Place 1) or `http://localhost:8080/docs` (Place 2) to test Swagger UI, or send a cURL request to Place 1:
 ```bash
@@ -182,7 +184,7 @@ curl -X POST "http://localhost:8000/api/telemetry" \
 If you have an MQTT broker running (such as Mosquitto on port 1883):
 ```bash
 # Start Simulated ESP32 reading PZEM-004T and publishing over MQTT
-poetry run python -m oyivolt_mbem.apps.mqtt_sensor_node --broker-host localhost --broker-port 1883 --device-id ESP32-PZEM-01 --count 5
+poetry run oyivolt-sensor --broker-host localhost --broker-port 1883 --device-id ESP32-PZEM-01 --count 5
 ```
 
 ### Option B: Running with Docker Compose

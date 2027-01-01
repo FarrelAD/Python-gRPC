@@ -57,6 +57,11 @@ sensor = [
     "protobuf (>=7.37.1,<8.0.0)",
 ]
 
+[project.scripts]
+oyivolt-onsite = "oyivolt_mbem.apps.onsite_fastapi.app:main"
+oyivolt-external = "oyivolt_mbem.apps.external_service.app:main"
+oyivolt-sensor = "oyivolt_mbem.apps.mqtt_sensor_node.app:main"
+
 [tool.poetry]
 packages = [{include = "oyivolt_mbem", from = "src"}]
 
