@@ -1,7 +1,11 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Plus, Trash2, Users } from "lucide-react";
 
-import { Alert, AlertDescription, AlertTitle } from "@oyivolt/shared/components/ui/alert";
+import {
+  Alert,
+  AlertDescription,
+  AlertTitle,
+} from "@oyivolt/shared/components/ui/alert";
 import { Badge } from "@oyivolt/shared/components/ui/badge";
 import { Button } from "@oyivolt/shared/components/ui/button";
 import {
@@ -192,9 +196,7 @@ export default function AdminUsersPage() {
                       <SelectItem value="company_manager">
                         Company Manager (Place 1 &amp; Place 2)
                       </SelectItem>
-                      <SelectItem value="admin">
-                        Admin (Full system)
-                      </SelectItem>
+                      <SelectItem value="admin">Admin (Full system)</SelectItem>
                     </SelectGroup>
                   </SelectContent>
                 </Select>
@@ -210,8 +212,8 @@ export default function AdminUsersPage() {
                   onChange={(e) => setBuildingsCsv(e.target.value)}
                 />
                 <FieldDescription>
-                  Use <code>*</code> for operators, or e.g.{" "}
-                  <code>BLDG-01</code> for a building manager.
+                  Use <code>*</code> for operators, or e.g. <code>BLDG-01</code>{" "}
+                  for a building manager.
                 </FieldDescription>
               </Field>
             </FieldGroup>

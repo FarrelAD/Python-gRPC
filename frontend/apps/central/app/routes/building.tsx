@@ -1,9 +1,19 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  type FormEvent,
+} from "react";
 import { Link, useParams } from "react-router";
 import { Activity, ArrowLeft, RefreshCw, Send } from "lucide-react";
 import { CartesianGrid, Line, LineChart, XAxis, YAxis } from "recharts";
 
-import { Alert, AlertDescription, AlertTitle } from "@oyivolt/shared/components/ui/alert";
+import {
+  Alert,
+  AlertDescription,
+  AlertTitle,
+} from "@oyivolt/shared/components/ui/alert";
 import { Badge } from "@oyivolt/shared/components/ui/badge";
 import { Button } from "@oyivolt/shared/components/ui/button";
 import {
@@ -19,7 +29,12 @@ import {
   ChartTooltipContent,
   type ChartConfig,
 } from "@oyivolt/shared/components/ui/chart";
-import { Field, FieldDescription, FieldGroup, FieldLabel } from "@oyivolt/shared/components/ui/field";
+import {
+  Field,
+  FieldDescription,
+  FieldGroup,
+  FieldLabel,
+} from "@oyivolt/shared/components/ui/field";
 import { Input } from "@oyivolt/shared/components/ui/input";
 import {
   Select,
@@ -38,7 +53,12 @@ import {
   TableHeader,
   TableRow,
 } from "@oyivolt/shared/components/ui/table";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@oyivolt/shared/components/ui/tabs";
+import {
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
+} from "@oyivolt/shared/components/ui/tabs";
 import {
   dispatchBuildingCommand,
   fetchBuildingSummary,
@@ -46,7 +66,10 @@ import {
   fetchDevices,
   fetchTelemetry,
 } from "@oyivolt/shared/lib/api";
-import { subscribeLiveTelemetry, type StreamStatus } from "@oyivolt/shared/lib/sse";
+import {
+  subscribeLiveTelemetry,
+  type StreamStatus,
+} from "@oyivolt/shared/lib/sse";
 import type {
   BuildingCommandResponse,
   DeviceSummaryResponse,
@@ -457,9 +480,7 @@ export default function BuildingDetailPage() {
         <TabsContent value="control">
           <Card>
             <CardHeader>
-              <CardTitle className="text-base">
-                gRPC Downlink Command
-              </CardTitle>
+              <CardTitle className="text-base">gRPC Downlink Command</CardTitle>
               <CardDescription>
                 Dispatch a command to {buildingId} over the persistent{" "}
                 <code>BuildingControl</code> stream.

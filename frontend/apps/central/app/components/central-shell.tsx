@@ -110,7 +110,11 @@ export function CentralShell({ children }: { children: ReactNode }) {
               </Badge>
             )}
 
-            <Badge variant={readiness?.status === "ready" ? "secondary" : "destructive"}>
+            <Badge
+              variant={
+                readiness?.status === "ready" ? "secondary" : "destructive"
+              }
+            >
               {readiness ? (
                 <Activity className="size-3" />
               ) : (

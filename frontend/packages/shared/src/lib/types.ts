@@ -1,8 +1,5 @@
 export type UserRole =
-  | "admin"
-  | "company_manager"
-  | "building_manager"
-  | "operator";
+  "admin" | "company_manager" | "building_manager" | "operator";
 
 export type SiteType = "place1" | "place2";
 
@@ -96,10 +93,7 @@ export interface BuildingCommandRequest {
 }
 
 export type CommandStatus =
-  | "dispatched"
-  | "acked"
-  | "rejected"
-  | "building_offline";
+  "dispatched" | "acked" | "rejected" | "building_offline";
 
 export interface BuildingCommandResponse {
   command_id: string;

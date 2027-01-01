@@ -10,7 +10,11 @@ import {
   Zap,
 } from "lucide-react";
 
-import { Alert, AlertDescription, AlertTitle } from "@oyivolt/shared/components/ui/alert";
+import {
+  Alert,
+  AlertDescription,
+  AlertTitle,
+} from "@oyivolt/shared/components/ui/alert";
 import { Badge } from "@oyivolt/shared/components/ui/badge";
 import { Button } from "@oyivolt/shared/components/ui/button";
 import {
@@ -31,7 +35,10 @@ import {
   TableRow,
 } from "@oyivolt/shared/components/ui/table";
 import { fetchBuildings } from "@oyivolt/shared/lib/api";
-import { subscribeLiveTelemetry, type StreamStatus } from "@oyivolt/shared/lib/sse";
+import {
+  subscribeLiveTelemetry,
+  type StreamStatus,
+} from "@oyivolt/shared/lib/sse";
 import type {
   BuildingSummaryResponse,
   ReadingPayload,
@@ -81,8 +88,7 @@ export default function CentralHomePage() {
                   ...b,
                   is_streaming: true,
                   reading_count: b.reading_count + 1,
-                  latest_timestamp_ms:
-                    reading.timestamp_unix_ms ?? Date.now(),
+                  latest_timestamp_ms: reading.timestamp_unix_ms ?? Date.now(),
                 }
               : b
           )
@@ -122,7 +128,11 @@ export default function CentralHomePage() {
             <Activity className="size-3" />
             SSE {streamStatus}
           </Badge>
-          <Button variant="outline" size="sm" onClick={() => void loadBuildings()}>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => void loadBuildings()}
+          >
             <RefreshCw data-icon="inline-start" />
             Refresh
           </Button>
@@ -219,7 +229,10 @@ export default function CentralHomePage() {
         ) : (
           <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
             {buildings.map((b) => (
-              <Card key={b.building_id} className="flex flex-col justify-between">
+              <Card
+                key={b.building_id}
+                className="flex flex-col justify-between"
+              >
                 <CardHeader>
                   <div className="flex items-center justify-between gap-2">
                     <CardTitle className="text-base">{b.building_id}</CardTitle>

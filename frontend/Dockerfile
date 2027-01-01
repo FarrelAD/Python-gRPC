@@ -1,5 +1,6 @@
 # Multi-stage build for @oyivolt/onsite or @oyivolt/central React Router v7 PWA
-FROM node:22-alpine AS build
+ARG NODE_VERSION=26
+FROM node:${NODE_VERSION}-alpine AS build
 
 ARG APP_NAME=central
 WORKDIR /app

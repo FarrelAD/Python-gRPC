@@ -2,6 +2,9 @@
   "name": "@oyivolt/shared",
   "private": true,
   "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
   "exports": {
     "./app.css": "./src/app.css",
     "./lib/*": "./src/lib/*.ts",

@@ -1,7 +1,17 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { CheckCircle2, Download, RefreshCw, ShieldCheck, Smartphone } from "lucide-react";
+import {
+  CheckCircle2,
+  Download,
+  RefreshCw,
+  ShieldCheck,
+  Smartphone,
+} from "lucide-react";
 
-import { Alert, AlertDescription, AlertTitle } from "@oyivolt/shared/components/ui/alert";
+import {
+  Alert,
+  AlertDescription,
+  AlertTitle,
+} from "@oyivolt/shared/components/ui/alert";
 import { Badge } from "@oyivolt/shared/components/ui/badge";
 import { Button } from "@oyivolt/shared/components/ui/button";
 import {

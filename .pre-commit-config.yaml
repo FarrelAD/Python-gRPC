@@ -42,3 +42,24 @@ repos:
         entry: clang-format --dry-run --Werror
         language: system
         files: ^firmware/.*\.(c|cpp|h)$
+
+      - id: frontend-eslint
+        name: eslint (frontend)
+        entry: pnpm --dir frontend exec eslint --fix
+        language: system
+        files: ^frontend/(apps|packages)/.*\.(ts|tsx|js|jsx)$
+        pass_filenames: false
+
+      - id: frontend-prettier
+        name: prettier (frontend)
+        entry: pnpm --dir frontend exec prettier --write --ignore-unknown
+        language: system
+        files: ^frontend/(apps|packages)/.*\.(ts|tsx|js|jsx|json|css)$
+        pass_filenames: false
+
+      - id: frontend-typecheck
+        name: typecheck (frontend)
+        entry: pnpm --dir frontend typecheck
+        language: system
+        files: ^frontend/(apps|packages)/.*\.(ts|tsx)$
+        pass_filenames: false

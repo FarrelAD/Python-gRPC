@@ -2,7 +2,11 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Activity, Cpu, RefreshCw, Server } from "lucide-react";
 import { CartesianGrid, Line, LineChart, XAxis, YAxis } from "recharts";
 
-import { Alert, AlertDescription, AlertTitle } from "@oyivolt/shared/components/ui/alert";
+import {
+  Alert,
+  AlertDescription,
+  AlertTitle,
+} from "@oyivolt/shared/components/ui/alert";
 import { Badge } from "@oyivolt/shared/components/ui/badge";
 import { Button } from "@oyivolt/shared/components/ui/button";
 import {
@@ -40,7 +44,10 @@ import {
   fetchTelemetrySummary,
 } from "@oyivolt/shared/lib/api";
 import { useAuth } from "@oyivolt/shared/lib/auth";
-import { subscribeLiveTelemetry, type StreamStatus } from "@oyivolt/shared/lib/sse";
+import {
+  subscribeLiveTelemetry,
+  type StreamStatus,
+} from "@oyivolt/shared/lib/sse";
 import type {
   DeviceSummaryResponse,
   ReadinessResponse,

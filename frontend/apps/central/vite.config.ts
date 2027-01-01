@@ -12,7 +12,11 @@ export default defineConfig({
     VitePWA({
       registerType: "autoUpdate",
       outDir: "build/client",
-      includeAssets: ["favicon.ico", "icons/icon.svg", "icons/apple-touch-icon.png"],
+      includeAssets: [
+        "favicon.ico",
+        "icons/icon.svg",
+        "icons/apple-touch-icon.png",
+      ],
       manifest: {
         name: "OyiVolt Central — Multi-Building Energy Platform",
         short_name: "OyiVolt Central",
@@ -41,7 +45,8 @@ export default defineConfig({
         runtimeCaching: [
           {
             urlPattern: ({ url }) =>
-              url.pathname.startsWith("/api") || url.pathname.startsWith("/health"),
+              url.pathname.startsWith("/api") ||
+              url.pathname.startsWith("/health"),
             handler: "NetworkOnly",
           },
         ],

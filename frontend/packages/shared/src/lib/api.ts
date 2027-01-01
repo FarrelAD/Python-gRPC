@@ -156,7 +156,9 @@ export function updateAdminUser(
   );
 }
 
-export function deleteAdminUser(username: string): Promise<{ deleted: boolean }> {
+export function deleteAdminUser(
+  username: string
+): Promise<{ deleted: boolean }> {
   return requestJson<{ deleted: boolean }>(
     `/api/admin/users/${encodeURIComponent(username)}`,
     { method: "DELETE" }
