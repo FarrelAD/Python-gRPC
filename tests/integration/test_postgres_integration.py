@@ -110,20 +110,6 @@ def test_servicer_grpc_rpcs_with_real_postgres_18() -> None:
         channel = grpc.aio.insecure_channel(f"127.0.0.1:{port}")
         stub = pzem_004t_pb2_grpc.DeviceTelemetryStub(channel)
         try:
-            unary_ack = await stub.ReportReading(
-                pzem_004t_pb2.ReadingReport(
-                    device_id="GRPC-PG-01",
-                    device_type="PZEM-004T",
-                    timestamp_unix_ms=1700000010000,
-                    voltage=230.0,
-                    current=1.0,
-                    active_power=230.0,
-                    energy=0.5,
-                    frequency=50.0,
-                    power_factor=1.0,
-                )
-            )
-            assert unary_ack.success is True
 
             async def _batch():
                 for i in range(2):
@@ -159,15 +145,11 @@ def test_servicer_grpc_rpcs_with_real_postgres_18() -> None:
             assert len(bidi_acks) == 1
             assert bidi_acks[0].success is True
 
-            res = await stub.GetReadings(
-                pzem_004t_pb2.GetReadingsRequest(device_id="GRPC-PG-01", limit=10)
-            )
-            assert len(res.readings) == 3
+            res = await repo.list_readings(device_id="GRPC-PG-01", limit=10)
+            assert len(res) == 2
 
-            all_res = await stub.GetReadings(
-                pzem_004t_pb2.GetReadingsRequest(device_id="", limit=10)
-            )
-            assert len(all_res.readings) == 4
+            all_res = await repo.list_readings(device_id=None, limit=10)
+            assert len(all_res) == 3
         finally:
             await channel.close()
             await server.stop(grace=0)

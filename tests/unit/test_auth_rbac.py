@@ -265,3 +265,69 @@ def test_change_own_password_place2() -> None:
             ).status_code
             == 200
         )
+
+
+def test_derive_external_http_url_handles_explicit_local_and_tls() -> None:
+    from oyivolt_mbem.apps.onsite_fastapi.user_sync import derive_external_http_url
+
+    assert (
+        derive_external_http_url(
+            "https://cloud.example.com/", "grpc.example.com:443", tls_enabled=True
+        )
+        == "https://cloud.example.com"
+    )
+    assert (
+        derive_external_http_url(
+            None, "external.cloud.internal:50051", tls_enabled=False
+        )
+        == "http://external.cloud.internal:8080"
+    )
+    assert (
+        derive_external_http_url(None, "grpc.example.com:443", tls_enabled=True) is None
+    )
+    assert derive_external_http_url(None, None) is None
+
+
+async def test_onsite_user_sync_worker_uses_async_httpx() -> None:
+    import httpx
+
+    from oyivolt_mbem.apps.onsite_fastapi.user_sync import OnsiteUserSyncWorker
+    from oyivolt_mbem.core.common.auth import hash_password
+    from oyivolt_mbem.core.common.user_store import InMemoryUserStore
+
+    captured_auth: list[str | None] = []
+    captured_query: list[str] = []
+
+    def _handler(request: httpx.Request) -> httpx.Response:
+        captured_auth.append(request.headers.get("authorization"))
+        captured_query.append(str(request.url))
+        return httpx.Response(
+            200,
+            json=[
+                {
+                    "username": "op1",
+                    "password_hash": hash_password("secret123"),
+                    "role": "operator",
+                    "allowed_buildings": ["BLDG-01"],
+                    "is_active": True,
+                }
+            ],
+        )
+
+    store = InMemoryUserStore()
+    worker = OnsiteUserSyncWorker(
+        external_http_url="https://cloud.example.com",
+        building_id="BLDG-01",
+        user_store=store,
+        auth_token="sync-token",
+        transport=httpx.MockTransport(_handler),
+    )
+    synced = await worker.sync_once()
+    assert synced == 1
+    assert captured_auth == ["Bearer sync-token"]
+    assert captured_query == [
+        "https://cloud.example.com/api/internal/users-sync?building_id=BLDG-01"
+    ]
+    user = await store.get_user("op1")
+    assert user is not None
+    assert user.role == "operator"

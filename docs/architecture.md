@@ -10,6 +10,7 @@ The experiment models **two physically and network-separated places** (multiple 
    - Hardware: **ESP32 + Peacefair PZEM-004T** sensor nodes installed at the electrical panel.
    - Local Server (same LAN as ESP32): **Eclipse Mosquitto** MQTT broker (`:1883`), a **Python FastAPI** backend for local ingestion/APIs, and a local **PostgreSQL 18** database storing all on-site telemetry.
    - An outbound **gRPC client/forwarder** (`GrpcOutboundForwarder`) maintains persistent HTTP/2 streams to Place 2: **`ReportReadings`** (client-streaming) to drain the PostgreSQL outbox after outages, **`StreamTelemetry`** (bidi-streaming) for live readings, and **`BuildingControl`** (bidi-streaming) to receive downlink commands behind NAT/firewalls.
+   - A periodic **REST sync worker** (`OnsiteUserSyncWorker`) pulls authorized user snapshots (`GET /api/internal/users-sync`) from Place 2 over HTTPS (`EXTERNAL_HTTP_URL`) so building logins remain resilient during WAN outages.
 2. **Place 2 — Central Multi-Building Platform (Outside Network / Cloud)**:
    - Central service outside the building networks running an embedded **gRPC Server** (`:50051`) with **per-building Bearer tokens** (`GRPC_BUILDING_TOKENS` + `x-building-id`), aggregating fleet telemetry across buildings (`/api/buildings`), dispatching downlink commands (`POST /api/buildings/{building_id}/commands`), and serving REST/SSE APIs to **Web / Mobile client applications**.
 
@@ -62,7 +63,8 @@ flowchart LR
         Caddy <-->|HTTPS| Client
     end
 
-    FastAPI ==>|"gRPC Outbound Push (TLS / HTTP/2)<br/>ReportReading"| Caddy
+    FastAPI ==>|"gRPC Outbound Push (TLS / HTTP/2)<br/>StreamTelemetry · ReportReadings · BuildingControl"| Caddy
+    FastAPI -.->|"REST HTTPS (every 60s)<br/>GET /api/internal/users-sync"| Caddy
 ```
 
 ### Service Placement & Responsibilities
@@ -106,12 +108,31 @@ sequenceDiagram
     ExtSvc-->>LocalAPI: "gRPC BuildingControl() downlink commands (e.g. SET_SAMPLE_INTERVAL)"
     LocalAPI->>ExtSvc: "gRPC CommandAck"
 
+    Note over LocalAPI,ExtSvc: Cross-Network Control Plane (Periodic REST HTTPS)
+    LocalAPI->>ExtSvc: "GET /api/internal/users-sync?building_id=... (every 60s)"
+    ExtSvc-->>LocalAPI: "200 OK (UserRecord[] snapshot)"
+
     Note over Client,ExtSvc: Place 2 — External Client Consumption
     Client->>Caddy: "GET /api/telemetry or SSE stream (HTTPS)"
     Caddy->>ExtSvc: "Reverse proxy (HTTP)"
     ExtSvc-->>Caddy: "200 OK (JSON / SSE)"
     Caddy-->>Client: "200 OK (HTTPS)"
 ```
+
+---
+
+## Protocol Selection Rationale (Hybrid gRPC + REST)
+
+Rather than forcing every cross-site interaction onto gRPC, the platform intentionally splits **Place 1 ↔ Place 2** communication by workload characteristics:
+
+| Channel | Protocol | Why This Protocol |
+|---|---|---|
+| **Live Telemetry (`StreamTelemetry`)** | **gRPC** (bidi-streaming, HTTP/2 + Protobuf) | Continuous 1Hz+ sensor readings with per-reading `Ack`s over a single multiplexed HTTP/2 stream; avoids per-reading HTTP request/header overhead. |
+| **Outbox Catch-Up (`ReportReadings`)** | **gRPC** (client-streaming, HTTP/2 + Protobuf) | Drains buffered PostgreSQL outbox batches (`100` rows/stream) after 4G LTE WAN outages with compact binary framing. |
+| **Downlink Control (`BuildingControl`)** | **gRPC** (bidi-streaming, HTTP/2 + Protobuf) | Outbound-initiated persistent stream lets Place 2 push commands (`PING`, `SET_SAMPLE_INTERVAL`, `THRESHOLD_ALERT`) behind NAT/firewalls with **zero inbound ports**. |
+| **User Snapshot Sync (`/api/internal/users-sync`)** | **REST / HTTPS** (`httpx.AsyncClient`) | Low-frequency (every 60s) small JSON payload; avoids Protobuf schema coupling and works natively over standard Caddy HTTPS (`EXTERNAL_HTTP_URL`). |
+| **ESP32 ↔ Edge Broker** | **MQTT** (`:1883`) | Lightweight IoT pub/sub tailored for constrained microcontrollers on the building LAN. |
+| **Web / Mobile PWA ↔ Backends** | **REST + SSE** | Browser-native JSON APIs and `EventSource` live updates without requiring gRPC-Web proxies. |
 
 ---
 

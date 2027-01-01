@@ -103,7 +103,9 @@ def create_app(app_settings: OnsiteSettings | None = None) -> FastAPI:
             mqtt_consumer.start()
 
         sync_url = derive_external_http_url(
-            cfg.external_http_url, cfg.external_grpc_target
+            cfg.external_http_url,
+            cfg.external_grpc_target,
+            tls_enabled=cfg.external_grpc_tls,
         )
         user_sync: OnsiteUserSyncWorker | None = (
             OnsiteUserSyncWorker(
@@ -111,6 +113,7 @@ def create_app(app_settings: OnsiteSettings | None = None) -> FastAPI:
                 building_id=cfg.building_id,
                 user_store=user_store,
                 auth_token=cfg.external_grpc_auth_token,
+                ca_cert_path=cfg.external_grpc_ca_cert,
                 interval_s=cfg.user_sync_interval_s,
             )
             if sync_url and cfg.auth_jwt_secret

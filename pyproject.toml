@@ -33,6 +33,7 @@ Issues = "https://github.com/OyiVolt/multi-building-energy-grpc/issues"
 onsite = [
     "fastapi (>=0.141.1,<0.142.0)",
     "uvicorn (>=0.52.4,<0.53.0)",
+    "httpx (>=0.28.1,<0.29.0)",
     "grpcio (>=1.86.1,<2.0.0)",
     "protobuf (>=7.37.1,<8.0.0)",
     "paho-mqtt (>=2.2.0,<3.0.0)",

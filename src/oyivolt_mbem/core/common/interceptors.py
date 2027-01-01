@@ -16,6 +16,8 @@ from grpc.aio import (
     ClientCallDetails,
     Metadata,
     ServerInterceptor,
+    StreamStreamClientInterceptor,
+    StreamUnaryClientInterceptor,
     UnaryStreamClientInterceptor,
     UnaryUnaryClientInterceptor,
 )
@@ -29,6 +31,8 @@ CLIENT_VERSION_HEADER = "x-client-version"
 class RequestIdClientInterceptor(
     UnaryUnaryClientInterceptor,
     UnaryStreamClientInterceptor,
+    StreamUnaryClientInterceptor,
+    StreamStreamClientInterceptor,
 ):
     """Injects a unique request-id header into outgoing gRPC calls if not already present."""
 
@@ -68,6 +72,26 @@ class RequestIdClientInterceptor(
     ) -> AsyncIterator[Any]:
         new_details = self._inject_metadata(client_call_details)
         return await continuation(new_details, request)
+
+    async def intercept_stream_unary(
+        self,
+        continuation: Callable[[ClientCallDetails, AsyncIterator[Any]], Awaitable[Any]],
+        client_call_details: ClientCallDetails,
+        request_iterator: AsyncIterator[Any],
+    ) -> Any:
+        new_details = self._inject_metadata(client_call_details)
+        return await continuation(new_details, request_iterator)
+
+    async def intercept_stream_stream(
+        self,
+        continuation: Callable[
+            [ClientCallDetails, AsyncIterator[Any]], Awaitable[AsyncIterator[Any]]
+        ],
+        client_call_details: ClientCallDetails,
+        request_iterator: AsyncIterator[Any],
+    ) -> AsyncIterator[Any]:
+        new_details = self._inject_metadata(client_call_details)
+        return await continuation(new_details, request_iterator)
 
 
 class ServerLoggingAndRecoveryInterceptor(ServerInterceptor):
@@ -141,6 +165,97 @@ class ServerLoggingAndRecoveryInterceptor(ServerInterceptor):
                 response_serializer=handler.response_serializer,
             )
 
+        if handler.stream_unary:
+            stream_unary_fn = handler.stream_unary
+
+            async def logged_stream_unary(
+                request_iterator: AsyncIterator[Any],
+                context: grpc.aio.ServicerContext[Any, Any],
+            ) -> Any:
+                start = time.perf_counter()
+                peer = context.peer()
+                try:
+                    res_raw = stream_unary_fn(request_iterator, context)
+                    res = await res_raw if hasattr(res_raw, "__await__") else res_raw
+                    duration_ms = (time.perf_counter() - start) * 1000.0
+                    logger.info(
+                        "gRPC StreamUnary OK method=%s peer=%s req_id=%s duration=%.2fms",
+                        method,
+                        peer,
+                        request_id,
+                        duration_ms,
+                    )
+                    return res
+                except grpc.RpcError:
+                    raise
+                except Exception as exc:  # noqa: BLE001
+                    duration_ms = (time.perf_counter() - start) * 1000.0
+                    logger.exception(
+                        "gRPC StreamUnary ERROR method=%s peer=%s req_id=%s duration=%.2fms err=%s",
+                        method,
+                        peer,
+                        request_id,
+                        duration_ms,
+                        exc,
+                    )
+                    await context.abort(
+                        grpc.StatusCode.INTERNAL, f"Internal server error: {exc}"
+                    )
+
+            return grpc.stream_unary_rpc_method_handler(
+                logged_stream_unary,
+                request_deserializer=handler.request_deserializer,
+                response_serializer=handler.response_serializer,
+            )
+
+        if handler.stream_stream:
+            stream_stream_fn = handler.stream_stream
+
+            async def logged_stream_stream(
+                request_iterator: AsyncIterator[Any],
+                context: grpc.aio.ServicerContext[Any, Any],
+            ) -> AsyncIterator[Any]:
+                start = time.perf_counter()
+                peer = context.peer()
+                logger.info(
+                    "gRPC StreamStream START method=%s peer=%s req_id=%s",
+                    method,
+                    peer,
+                    request_id,
+                )
+                try:
+                    async for item in stream_stream_fn(request_iterator, context):
+                        yield item
+                    duration_ms = (time.perf_counter() - start) * 1000.0
+                    logger.info(
+                        "gRPC StreamStream END method=%s peer=%s req_id=%s duration=%.2fms",
+                        method,
+                        peer,
+                        request_id,
+                        duration_ms,
+                    )
+                except grpc.RpcError:
+                    raise
+                except Exception as exc:  # noqa: BLE001
+                    duration_ms = (time.perf_counter() - start) * 1000.0
+                    logger.exception(
+                        "gRPC StreamStream ERROR method=%s peer=%s req_id=%s duration=%.2fms err=%s",
+                        method,
+                        peer,
+                        request_id,
+                        duration_ms,
+                        exc,
+                    )
+                    await context.abort(
+                        grpc.StatusCode.INTERNAL, f"Internal server error: {exc}"
+                    )
+
+            return grpc.stream_stream_rpc_method_handler(
+                logged_stream_stream,
+                request_deserializer=handler.request_deserializer,
+                response_serializer=handler.response_serializer,
+            )
+
         return handler
 
 
@@ -151,6 +266,8 @@ BUILDING_ID_HEADER = "x-building-id"
 class AuthClientInterceptor(
     UnaryUnaryClientInterceptor,
     UnaryStreamClientInterceptor,
+    StreamUnaryClientInterceptor,
+    StreamStreamClientInterceptor,
 ):
     """Injects `authorization: Bearer <token>` and optional `x-building-id` into outgoing gRPC calls."""
 
@@ -186,6 +303,24 @@ class AuthClientInterceptor(
         request: Any,
     ) -> AsyncIterator[Any]:
         return await continuation(self._inject(client_call_details), request)
+
+    async def intercept_stream_unary(
+        self,
+        continuation: Callable[[ClientCallDetails, AsyncIterator[Any]], Awaitable[Any]],
+        client_call_details: ClientCallDetails,
+        request_iterator: AsyncIterator[Any],
+    ) -> Any:
+        return await continuation(self._inject(client_call_details), request_iterator)
+
+    async def intercept_stream_stream(
+        self,
+        continuation: Callable[
+            [ClientCallDetails, AsyncIterator[Any]], Awaitable[AsyncIterator[Any]]
+        ],
+        client_call_details: ClientCallDetails,
+        request_iterator: AsyncIterator[Any],
+    ) -> AsyncIterator[Any]:
+        return await continuation(self._inject(client_call_details), request_iterator)
 
 
 class ServerAuthInterceptor(ServerInterceptor):

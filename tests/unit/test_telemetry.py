@@ -42,10 +42,15 @@ async def test_valid_reading_is_acknowledged_and_stored(
     ],
 ) -> None:
     servicer, stub, device = telemetry_env
-    ack = await stub.ReportReading(device.read())
-    assert ack.success is True
-    assert device.device_id in ack.message
-    assert ack.received_at_unix_ms > 0
+
+    async def _one():
+        yield device.read()
+
+    acks = [ack async for ack in stub.StreamTelemetry(_one())]
+    assert len(acks) == 1
+    assert acks[0].success is True
+    assert device.device_id in acks[0].message
+    assert acks[0].received_at_unix_ms > 0
     assert len(servicer.readings) == 1
 
 
@@ -57,8 +62,13 @@ async def test_invalid_reading_is_rejected(
     servicer, stub, device = telemetry_env
     report = device.read()
     report.voltage = 0.0
-    ack = await stub.ReportReading(report)
-    assert ack.success is False
+
+    async def _one():
+        yield report
+
+    acks = [ack async for ack in stub.StreamTelemetry(_one())]
+    assert len(acks) == 1
+    assert acks[0].success is False
     assert len(servicer.readings) == 0
 
 
@@ -91,24 +101,26 @@ async def test_streams_live_readings_for_device(
         DeviceTelemetryServicer, pzem_004t_pb2_grpc.DeviceTelemetryStub, PZEM004TDevice
     ],
 ) -> None:
-    _, stub, device = telemetry_env
-    request = pzem_004t_pb2.SubscribeRequest(device_id=device.device_id)
+    servicer, stub, device = telemetry_env
     received: list[pzem_004t_pb2.ReadingReport] = []
 
     async def _consumer() -> None:
-        call = stub.Subscribe(request)
-        async for report in call:
+        async for report in servicer.subscribe(device.device_id):
             received.append(report)
             if len(received) == 3:
-                call.cancel()
                 break
 
     async def _producer() -> None:
         # Short yield to ensure subscriber registration is active
         await asyncio.sleep(0.05)
-        for _ in range(3):
-            await stub.ReportReading(device.read())
-            await asyncio.sleep(0.01)
+
+        async def _three():
+            for _ in range(3):
+                yield device.read()
+                await asyncio.sleep(0.01)
+
+        async for _ in stub.StreamTelemetry(_three()):
+            pass
 
     consumer_task = asyncio.create_task(_consumer())
     producer_task = asyncio.create_task(_producer())
@@ -221,8 +233,8 @@ async def test_is_valid_boundary_conditions(
     ],
     bad_report: pzem_004t_pb2.ReadingReport,
 ) -> None:
-    _servicer, stub, _device = telemetry_env
-    ack = await stub.ReportReading(bad_report)
+    servicer, _stub, _device = telemetry_env
+    ack = await servicer.ingest_reading_async(bad_report)
     assert ack.success is False
 
 

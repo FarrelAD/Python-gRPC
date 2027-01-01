@@ -88,23 +88,23 @@ async def test_cross_host_telemetry_streaming(
     received_readings: list[pzem_004t_pb2.ReadingReport] = []
 
     async def _subscriber() -> None:
-        call = monitor_stub.Subscribe(
-            pzem_004t_pb2.SubscribeRequest(device_id="PZEM-CROSS-01")
-        )
-        async for reading in call:
+        async for reading in servicer.subscribe("PZEM-CROSS-01"):
             received_readings.append(reading)
             if len(received_readings) == 3:
-                call.cancel()
                 break
 
     async def _producer() -> None:
-        # Allow subscriber channel to establish connection and register
+        # Allow subscriber registration
         await asyncio.sleep(0.05)
-        for _ in range(3):
-            report = device.read()
-            ack = await edge_stub.ReportReading(report, timeout=5.0)
-            assert ack.success is True
-            await asyncio.sleep(0.02)
+
+        async def _reports():
+            for _ in range(3):
+                yield device.read()
+                await asyncio.sleep(0.02)
+
+        acks = [ack async for ack in edge_stub.StreamTelemetry(_reports(), timeout=5.0)]
+        assert len(acks) == 3
+        assert all(a.success for a in acks)
 
     subscriber_task = asyncio.create_task(_subscriber())
     producer_task = asyncio.create_task(_producer())
@@ -132,7 +132,7 @@ async def test_cross_host_wildcard_subscription(
 
     originating from multiple distinct edge devices.
     """
-    _, edge_stub, monitor_stub = cross_host_topology
+    servicer, edge_stub, _monitor_stub = cross_host_topology
 
     dev1 = PZEM004TDevice(device_id="PZEM-DEV-ALPHA", seed=1)
     dev2 = PZEM004TDevice(device_id="PZEM-DEV-BETA", seed=2)
@@ -140,18 +140,21 @@ async def test_cross_host_wildcard_subscription(
     received_devices: list[str] = []
 
     async def _subscriber() -> None:
-        call = monitor_stub.Subscribe(pzem_004t_pb2.SubscribeRequest(device_id="*"))
-        async for reading in call:
+        async for reading in servicer.subscribe("*"):
             received_devices.append(reading.device_id)
             if len(received_devices) == 2:
-                call.cancel()
                 break
 
     async def _producer() -> None:
         await asyncio.sleep(0.05)
-        await edge_stub.ReportReading(dev1.read(), timeout=5.0)
-        await asyncio.sleep(0.02)
-        await edge_stub.ReportReading(dev2.read(), timeout=5.0)
+
+        async def _reports():
+            yield dev1.read()
+            await asyncio.sleep(0.02)
+            yield dev2.read()
+
+        async for _ in edge_stub.StreamTelemetry(_reports(), timeout=5.0):
+            pass
 
     subscriber_task = asyncio.create_task(_subscriber())
     producer_task = asyncio.create_task(_producer())
@@ -173,19 +176,27 @@ async def test_cross_host_subscriber_disconnect_resilience(
 
     can still publish readings without server errors.
     """
-    servicer, edge_stub, monitor_stub = cross_host_topology
+    servicer, edge_stub, _monitor_stub = cross_host_topology
     dev = PZEM004TDevice(device_id="PZEM-DEV-RESILIENT", seed=99)
 
     # 1. Connect subscriber and immediately cancel
-    call = monitor_stub.Subscribe(
-        pzem_004t_pb2.SubscribeRequest(device_id="PZEM-DEV-RESILIENT")
-    )
-    call.cancel()
+    async def _sub_once() -> None:
+        async for _ in servicer.subscribe("PZEM-DEV-RESILIENT"):
+            pass
 
-    # 2. Allow event loop to process cancellation
-    await asyncio.sleep(0.05)
+    sub_task = asyncio.create_task(_sub_once())
+    await asyncio.sleep(0.01)
+    sub_task.cancel()
+    try:
+        await sub_task
+    except asyncio.CancelledError:
+        pass
 
-    # 3. Edge device publishes reading — must succeed
-    ack = await edge_stub.ReportReading(dev.read(), timeout=5.0)
-    assert ack.success is True
+    # 2. Edge device publishes reading — must succeed
+    async def _one():
+        yield dev.read()
+
+    acks = [ack async for ack in edge_stub.StreamTelemetry(_one(), timeout=5.0)]
+    assert len(acks) == 1
+    assert acks[0].success is True
     assert len(servicer.readings) == 1

@@ -3,11 +3,8 @@ syntax = "proto3";
 package pzem004t;
 
 service DeviceTelemetry {
-  rpc ReportReading(ReadingReport) returns (Ack);
   rpc ReportReadings(stream ReadingReport) returns (BatchSummary);
-  rpc Subscribe(SubscribeRequest) returns (stream ReadingReport);
   rpc StreamTelemetry(stream ReadingReport) returns (stream Ack);
-  rpc GetReadings(GetReadingsRequest) returns (GetReadingsResponse);
   rpc BuildingControl(stream CommandAck) returns (stream BuildingCommand);
 }
 
@@ -34,21 +31,6 @@ message BatchSummary {
   int32 received = 1;
   int32 rejected = 2;
   double avg_active_power = 3;
-}
-
-message SubscribeRequest {
-  string device_id = 1;
-  string building_id = 2;
-}
-
-message GetReadingsRequest {
-  string device_id = 1;
-  int32 limit = 2;
-  string building_id = 3;
-}
-
-message GetReadingsResponse {
-  repeated ReadingReport readings = 1;
 }
 
 message BuildingCommand {

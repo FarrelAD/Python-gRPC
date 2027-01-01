@@ -148,6 +148,7 @@ services:
       - MQTT_BROKER_PORT=1883
       - DATABASE_URL=postgresql://${POSTGRES_USER:-telemetry}:${POSTGRES_PASSWORD:-telemetry}@postgres.site.internal:5432/${POSTGRES_DB:-telemetry}
       - EXTERNAL_GRPC_TARGET=external.cloud.internal:50051
+      - EXTERNAL_HTTP_URL=http://external.cloud.internal:8080
       - EXTERNAL_GRPC_AUTH_TOKEN=${GRPC_AUTH_TOKEN:-}
       - API_AUTH_TOKEN=${ONSITE_API_AUTH_TOKEN:-}
       - AUTH_JWT_SECRET=${AUTH_JWT_SECRET:-}

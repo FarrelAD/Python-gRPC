@@ -416,14 +416,17 @@ async def test_grpc_and_rest_authentication() -> None:
         unauth_stub = pzem_004t_pb2_grpc.DeviceTelemetryStub(unauth_ch)
         try:
             with pytest.raises(grpc.aio.AioRpcError) as exc_info:
-                await unauth_stub.ReportReading(
-                    pzem_004t_pb2.ReadingReport(
+
+                async def _unauth_stream():
+                    yield pzem_004t_pb2.ReadingReport(
                         device_id="ROGUE-01",
                         voltage=230.0,
                         frequency=50.0,
                         power_factor=1.0,
                     )
-                )
+
+                async for _ in unauth_stub.StreamTelemetry(_unauth_stream()):
+                    pass
             assert exc_info.value.code() == grpc.StatusCode.UNAUTHENTICATED
         finally:
             await unauth_ch.close()
