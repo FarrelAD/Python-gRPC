@@ -30,7 +30,7 @@ export function CentralShell({ children }: { children: ReactNode }) {
   const isNavigating = navigation.state === "loading";
   const { theme, toggleTheme } = useTheme();
   const { canInstall, isInstalled, promptInstall } = usePwa();
-  const { user, authRequired, logout } = useAuth();
+  const { user, logout } = useAuth();
   const [isOnline, setIsOnline] = useState(
     typeof navigator !== "undefined" ? navigator.onLine : true
   );
@@ -130,7 +130,7 @@ export function CentralShell({ children }: { children: ReactNode }) {
               </span>
             </Badge>
 
-            {authRequired && user && (
+            {user && (
               <>
                 <Badge variant="outline" className="hidden sm:inline-flex">
                   {user.username} ({user.role})

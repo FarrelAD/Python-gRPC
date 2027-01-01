@@ -48,7 +48,6 @@ import {
   fetchTelemetry,
   fetchTelemetrySummary,
 } from "@oyivolt/shared/lib/api";
-import { useAuth } from "@oyivolt/shared/lib/auth";
 import {
   prefetchRouteQuery,
   useQuery,
@@ -165,7 +164,6 @@ const readingColumns: ColumnDef<ReadingPayload>[] = [
 ];
 
 export default function OnsiteHomePage() {
-  const { authStatus } = useAuth();
   const queryClient = useQueryClient();
   const [streamStatus, setStreamStatus] = useState<StreamStatus>("connecting");
 
@@ -247,8 +245,7 @@ export default function OnsiteHomePage() {
     [readings]
   );
 
-  const buildingLabel =
-    authStatus?.building_id ?? devices[0]?.building_id ?? "On-Site Building";
+  const buildingLabel = devices[0]?.building_id ?? "On-Site Building";
 
   return (
     <div className="flex flex-col gap-6">

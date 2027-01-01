@@ -8,19 +8,16 @@ import {
 } from "react";
 
 import {
-  fetchAuthStatus,
   fetchCurrentUser,
   getApiToken,
   loginWithCredentials,
   setApiToken,
 } from "./api";
 import { queryClient } from "./query";
-import type { AuthenticatedUser, AuthStatusResponse } from "./types";
+import type { AuthenticatedUser } from "./types";
 
 interface AuthContextValue {
   user: AuthenticatedUser | null;
-  authStatus: AuthStatusResponse | null;
-  authRequired: boolean;
   loading: boolean;
   login: (username: string, password: string) => Promise<void>;
   logout: () => void;
@@ -31,18 +28,12 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<AuthenticatedUser | null>(null);
-  const [authStatus, setAuthStatus] = useState<AuthStatusResponse | null>(null);
   const [loading, setLoading] = useState(true);
 
   const refreshAuth = useCallback(async () => {
     setLoading(true);
     try {
-      const status = await fetchAuthStatus();
-      setAuthStatus(status);
-      if (!status.auth_required) {
-        const me = await fetchCurrentUser();
-        setUser(me);
-      } else if (getApiToken()) {
+      if (getApiToken()) {
         try {
           const me = await fetchCurrentUser();
           setUser(me);
@@ -53,8 +44,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       } else {
         setUser(null);
       }
-    } catch {
-      // Backend unreachable; keep current state
     } finally {
       setLoading(false);
     }
@@ -82,8 +71,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     <AuthContext.Provider
       value={{
         user,
-        authStatus,
-        authRequired: authStatus?.auth_required ?? false,
         loading,
         login,
         logout,
