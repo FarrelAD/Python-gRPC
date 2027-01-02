@@ -43,11 +43,10 @@ async def test_real_mosquitto_broker_to_grpc_streaming() -> None:
             broker_host=broker_host,
             broker_port=broker_port,
             on_status_change=status_events.append,
-            loop=asyncio.get_running_loop(),
         )
 
         try:
-            mqtt_consumer.start()
+            await mqtt_consumer.start()
             deadline = time.monotonic() + 10.0
             while not mqtt_consumer.is_connected and time.monotonic() < deadline:
                 await asyncio.sleep(0.1)
@@ -78,7 +77,7 @@ async def test_real_mosquitto_broker_to_grpc_streaming() -> None:
             assert len(received) == 2
             assert all(r.device_id == "TC-PZEM-01" for r in received)
         finally:
-            mqtt_consumer.stop()
-            assert mqtt_consumer.is_connected is False
+            await mqtt_consumer.stop()
+            assert not mqtt_consumer.is_connected
             await channel.close()
             await server.stop(grace=0)

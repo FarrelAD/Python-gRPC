@@ -28,15 +28,17 @@ def test_scrypt_hash_and_verify() -> None:
 
 def test_jwt_roundtrip_and_tamper_rejection() -> None:
     user = AuthenticatedUser(username="op1", role="operator", allowed_buildings=["*"])
-    token = create_access_token(user, "super-secret-key", expires_in_s=60)
-    decoded = decode_access_token(token, "super-secret-key")
+    token = create_access_token(
+        user, "super-secret-key-for-unit-tests-01", expires_in_s=60
+    )
+    decoded = decode_access_token(token, "super-secret-key-for-unit-tests-01")
     assert decoded is not None
     assert decoded.username == "op1"
     assert decoded.role == "operator"
 
-    assert decode_access_token(token, "wrong-secret") is None
+    assert decode_access_token(token, "wrong-secret-key-for-unit-tests-01") is None
     tampered = token[:-4] + "AAAA"
-    assert decode_access_token(tampered, "super-secret-key") is None
+    assert decode_access_token(tampered, "super-secret-key-for-unit-tests-01") is None
 
 
 def test_rbac_site_matrix() -> None:
@@ -67,7 +69,7 @@ def test_rbac_site_matrix() -> None:
 def test_external_auth_admin_and_internal_sync() -> None:
     cfg = CentralSettings(
         grpc_port=0,
-        auth_jwt_secret="test-jwt-secret",
+        auth_jwt_secret="test-jwt-secret-key-for-unit-tests",
         auth_admin_username="admin",
         auth_admin_password="admin-password",
         grpc_auth_token="sync-secret",
@@ -157,7 +159,7 @@ def test_external_auth_admin_and_internal_sync() -> None:
 def test_onsite_login_with_synced_users() -> None:
     cfg = SiteSettings(
         building_id="BLDG-01",
-        auth_jwt_secret="test-jwt-secret",
+        auth_jwt_secret="test-jwt-secret-key-for-unit-tests",
     )
     app = create_site_app(cfg)
     with TestClient(app) as client:
@@ -218,7 +220,7 @@ def test_onsite_login_with_synced_users() -> None:
 
 def test_change_own_password_place2() -> None:
     cfg = CentralSettings(
-        auth_jwt_secret="test-jwt-secret",
+        auth_jwt_secret="test-jwt-secret-key-for-unit-tests",
         auth_admin_password="admin-password",
     )
     app = create_central_app(cfg)

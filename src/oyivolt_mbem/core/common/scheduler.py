@@ -60,7 +60,7 @@ class AppScheduler:
     @property
     def running(self) -> bool:
         """Whether the underlying APScheduler instance is running."""
-        return bool(self._scheduler.running)
+        return self._scheduler.running
 
     def _on_job_event(self, event: JobEvent) -> None:
         if event.code == EVENT_JOB_ERROR:

@@ -38,6 +38,7 @@ site = [
     "grpcio (>=1.86.1,<2.0.0)",
     "protobuf (>=7.37.1,<8.0.0)",
     "paho-mqtt (>=2.2.0,<3.0.0)",
+    "aiomqtt (>=2.3.0,<3.0.0)",
     "sqlalchemy[asyncio] (>=2.0,<3.0)",
     "psycopg[binary] (>=3.2,<4.0)",
     "alembic (>=1.14,<2.0)",
@@ -111,6 +112,7 @@ dev = [
 target-version = "py314"
 line-length = 88
 extend-exclude = [
+    ".agents",
     "src/oyivolt_mbem/proto/*_pb2*.py",
     "src/oyivolt_mbem/proto/*_pb2*.pyi",
 ]

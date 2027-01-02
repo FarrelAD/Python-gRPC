@@ -1,15 +1,21 @@
-"""Resilient embedded MQTT consumer for PZEM-004T JSON telemetry."""
+"""Resilient async MQTT consumer using aiomqtt, tenacity, and TaskGroup concurrency."""
 
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import logging
 import ssl
-import threading
 from collections.abc import Awaitable, Callable
 
-import paho.mqtt.client as mqtt
+import aiomqtt
 from pydantic import ValidationError
+from tenacity import (
+    AsyncRetrying,
+    RetryCallState,
+    retry_if_exception_type,
+    wait_random_exponential,
+)
 
 from oyivolt_mbem.core.common.schemas import MQTTReadingPayload
 from oyivolt_mbem.proto import pzem_004t_pb2
@@ -23,7 +29,7 @@ SyncReadingHandler = Callable[[pzem_004t_pb2.ReadingReport], pzem_004t_pb2.Ack]
 
 
 class AsyncMQTTConsumer:
-    """Manages an embedded MQTT subscriber client forwarding readings to a handler."""
+    """Native-asyncio MQTT subscriber with tenacity reconnects and bounded concurrency."""
 
     def __init__(
         self,
@@ -32,9 +38,12 @@ class AsyncMQTTConsumer:
         broker_port: int = 1883,
         topic: str = "devices/+/telemetry",
         on_status_change: Callable[[bool], None] | None = None,
-        loop: asyncio.AbstractEventLoop | None = None,
         *,
-        retry_interval_s: float = 3.0,
+        qos: int = 1,
+        queue_size: int = 1000,
+        worker_concurrency: int = 4,
+        retry_base_s: float = 1.0,
+        retry_max_s: float = 30.0,
         username: str | None = None,
         password: str | None = None,
         tls_enabled: bool = False,
@@ -46,144 +55,166 @@ class AsyncMQTTConsumer:
         self.broker_port = broker_port
         self.topic = topic
         self.on_status_change = on_status_change
-        self._loop = loop
-        self.retry_interval_s = retry_interval_s
+        self.qos = qos
+        self.queue_size = queue_size
+        self.worker_concurrency = worker_concurrency
+        self.retry_base_s = retry_base_s
+        self.retry_max_s = retry_max_s
         self.username = username
         self.password = password
         self.tls_enabled = tls_enabled
         self.ca_cert_path = ca_cert_path
         self.tls_insecure = tls_insecure
+
         self.is_connected: bool = False
-        self._client: mqtt.Client | None = None
-        self._stop_event = threading.Event()
-        self._connect_thread: threading.Thread | None = None
+        self._stop_event = asyncio.Event()
+        self._reader_task: asyncio.Task[None] | None = None
 
     def _set_connected(self, connected: bool) -> None:
+        if self.is_connected == connected:
+            return
         self.is_connected = connected
         if self.on_status_change is not None:
             self.on_status_change(connected)
 
-    def _dispatch_reading(
+    def _create_client(self) -> aiomqtt.Client:
+        tls_params: aiomqtt.TLSParameters | None = None
+        if self.tls_enabled:
+            tls_params = aiomqtt.TLSParameters(
+                ca_certs=self.ca_cert_path,
+                tls_version=ssl.PROTOCOL_TLS_CLIENT,
+            )
+
+        return aiomqtt.Client(
+            hostname=self.broker_host,
+            port=self.broker_port,
+            username=self.username or None,
+            password=self.password or None,
+            keepalive=60,
+            max_queued_incoming_messages=self.queue_size,
+            tls_params=tls_params,
+            tls_insecure=self.tls_insecure if self.tls_enabled else None,
+        )
+
+    @staticmethod
+    def _parse_payload(payload: object) -> pzem_004t_pb2.ReadingReport | None:
+        if not isinstance(payload, (bytes, bytearray, str)):
+            logger.warning(
+                "Unsupported MQTT payload type %s; skipping.", type(payload).__name__
+            )
+            return None
+
+        try:
+            return MQTTReadingPayload.model_validate_json(payload).to_proto()
+        except (ValidationError, ValueError) as err:
+            logger.warning("Failed to parse MQTT message payload: %s", err)
+            return None
+
+    async def _dispatch_reading(
         self, reading: pzem_004t_pb2.ReadingReport
     ) -> pzem_004t_pb2.Ack:
-        if self._loop is not None and self._loop.is_running():
-            coro_or_ack = self.on_reading(reading)
-            if asyncio.iscoroutine(coro_or_ack):
-                future = asyncio.run_coroutine_threadsafe(coro_or_ack, self._loop)
-                return future.result(timeout=5.0)
-            return coro_or_ack  # type: ignore[return-value]
         result = self.on_reading(reading)
         if asyncio.iscoroutine(result):
-            return asyncio.run(result)
+            return await result
         return result  # type: ignore[return-value]
 
-    def _create_client(self) -> mqtt.Client:
-        client = mqtt.Client(callback_api_version=mqtt.CallbackAPIVersion.VERSION2)
-        if self.username and self.password:
-            client.username_pw_set(self.username, self.password)
-        if self.tls_enabled:
-            if self.ca_cert_path:
-                client.tls_set(
-                    ca_certs=self.ca_cert_path,
-                    tls_version=ssl.PROTOCOL_TLS_CLIENT,
-                )
-            else:
-                client.tls_set(tls_version=ssl.PROTOCOL_TLS_CLIENT)
-            if self.tls_insecure:
-                client.tls_insecure_set(True)
-        client.reconnect_delay_set(min_delay=1, max_delay=30)
-
-        def on_connect(
-            client: mqtt.Client,
-            userdata: object,
-            flags: mqtt.ConnectFlags,
-            rc: mqtt.ReasonCode,
-            properties: mqtt.Properties | None = None,
-        ) -> None:
-            if rc.is_failure:
-                logger.error("Failed to connect to MQTT broker: %s", rc)
-                self._set_connected(False)
+    async def _handle_message(
+        self, message: aiomqtt.Message, sem: asyncio.Semaphore
+    ) -> None:
+        try:
+            reading = self._parse_payload(message.payload)
+            if reading is None:
                 return
-            logger.info("Connected to MQTT broker. Subscribing to %s...", self.topic)
-            self._set_connected(True)
-            client.subscribe(self.topic)
+            ack = await self._dispatch_reading(reading)
+            logger.debug("MQTT reading ingested: %s", ack.message)
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            logger.exception("Failed to ingest MQTT message on %s", message.topic)
+        finally:
+            sem.release()
 
-        def on_disconnect(
-            client: mqtt.Client,
-            userdata: object,
-            flags: mqtt.DisconnectFlags,
-            rc: mqtt.ReasonCode,
-            properties: mqtt.Properties | None = None,
-        ) -> None:
-            logger.warning("Disconnected from MQTT broker (rc=%s).", rc)
+    def _on_retry(self, retry_state: RetryCallState) -> None:
+        exc = (
+            retry_state.outcome.exception() if retry_state.outcome is not None else None
+        )
+        sleep_s = (
+            retry_state.next_action.sleep
+            if retry_state.next_action is not None
+            else self.retry_base_s
+        )
+        logger.warning(
+            "MQTT connection to %s:%d lost/failed (%s). Retrying in %.1fs...",
+            self.broker_host,
+            self.broker_port,
+            exc,
+            sleep_s,
+        )
+
+    async def _consume_loop(self) -> None:
+        retrying = AsyncRetrying(
+            wait=wait_random_exponential(
+                multiplier=self.retry_base_s, max=self.retry_max_s
+            ),
+            retry=retry_if_exception_type((aiomqtt.MqttError, OSError)),
+            before_sleep=self._on_retry,
+            reraise=True,
+        )
+        try:
+            async for attempt in retrying:
+                with attempt:
+                    if self._stop_event.is_set():
+                        return
+                    try:
+                        async with self._create_client() as client:
+                            logger.info(
+                                "Connected to MQTT broker %s:%d. Subscribing to %s (qos=%d)...",
+                                self.broker_host,
+                                self.broker_port,
+                                self.topic,
+                                self.qos,
+                            )
+                            await client.subscribe(self.topic, qos=self.qos)
+                            self._set_connected(True)
+                            sem = asyncio.Semaphore(self.worker_concurrency)
+                            async with asyncio.TaskGroup() as tg:
+                                async for message in client.messages:
+                                    if self._stop_event.is_set():
+                                        break
+                                    await sem.acquire()
+                                    tg.create_task(self._handle_message(message, sem))
+                    finally:
+                        self._set_connected(False)
+        except asyncio.CancelledError:
+            logger.info("MQTT consumer loop cancelled.")
+        finally:
             self._set_connected(False)
 
-        def on_message(
-            client: mqtt.Client,
-            userdata: object,
-            message: mqtt.MQTTMessage,
-        ) -> None:
-            try:
-                reading = MQTTReadingPayload.model_validate_json(
-                    message.payload
-                ).to_proto()
-                ack = self._dispatch_reading(reading)
-                logger.debug("MQTT reading ingested: %s", ack.message)
-            except (ValidationError, ValueError) as err:
-                logger.warning("Failed to parse MQTT message payload: %s", err)
-
-        client.on_connect = on_connect
-        client.on_disconnect = on_disconnect
-        client.on_message = on_message
-        return client
-
-    def _connect_in_background(self) -> None:
-        while not self._stop_event.is_set() and self._client is not None:
-            try:
-                self._client.connect(self.broker_host, self.broker_port, keepalive=60)
-                self._client.loop_start()
-                logger.info("Embedded MQTT consumer loop started.")
-                return
-            except Exception as exc:
-                logger.warning(
-                    "Could not connect to MQTT broker at %s:%d (%s). Retrying in %.1fs...",
-                    self.broker_host,
-                    self.broker_port,
-                    exc,
-                    self.retry_interval_s,
-                )
-                if self._stop_event.wait(self.retry_interval_s):
-                    logger.info("MQTT retry loop interrupted by stop event.")
-                    return
-
-    def start(self) -> None:
-        """Connect to the MQTT broker in a background thread with cooperative retry."""
+    async def start(self) -> None:
+        """Start the async MQTT reader task."""
+        if self._reader_task is not None and not self._reader_task.done():
+            return
         logger.info(
-            "Starting embedded MQTT consumer: %s:%d (topic=%r)",
+            "Starting async MQTT consumer: %s:%d (topic=%r, qos=%d, concurrency=%d)",
             self.broker_host,
             self.broker_port,
             self.topic,
+            self.qos,
+            self.worker_concurrency,
         )
         self._stop_event.clear()
-        self._client = self._create_client()
-        self._connect_thread = threading.Thread(
-            target=self._connect_in_background,
-            name="mqtt-connect-loop",
-            daemon=True,
+        self._reader_task = asyncio.create_task(
+            self._consume_loop(), name="mqtt-reader"
         )
-        self._connect_thread.start()
 
-    def stop(self) -> None:
-        """Signal retry loop to stop and cleanly disconnect MQTT client."""
+    async def stop(self) -> None:
+        """Stop the MQTT reader and wait for in-flight message tasks to finish."""
+        logger.info("Stopping async MQTT consumer...")
         self._stop_event.set()
-        if self._connect_thread is not None and self._connect_thread.is_alive():
-            self._connect_thread.join(timeout=1.0)
-        self._connect_thread = None
-
-        if self._client is not None:
-            logger.info("Stopping embedded MQTT consumer...")
-            self._client.loop_stop()
-            self._client.disconnect()
-            self._client = None
-            self._set_connected(False)
-            logger.info("Embedded MQTT consumer stopped.")
+        if self._reader_task is not None:
+            self._reader_task.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await self._reader_task
+            self._reader_task = None
+        self._set_connected(False)
+        logger.info("Async MQTT consumer stopped.")

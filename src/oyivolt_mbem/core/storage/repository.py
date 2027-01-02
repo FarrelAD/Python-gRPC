@@ -200,7 +200,7 @@ class BasePostgresTelemetryRepository:
             if end_ms is not None:
                 stmt = stmt.where(m.timestamp_unix_ms <= end_ms)
             row = (await session.execute(stmt)).one()
-            count = int(row[0] or 0)
+            count = row[0] or 0
             if count == 0:
                 return compute_summary([], device_id, building_id)
             return TelemetrySummaryResponse(
