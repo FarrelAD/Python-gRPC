@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import argparse
-import asyncio
 import logging
 import os
 from collections.abc import AsyncGenerator
@@ -90,14 +89,16 @@ def create_app(app_settings: SiteSettings | None = None) -> FastAPI:
                 broker_host=cfg.mqtt_broker_host,
                 broker_port=cfg.mqtt_broker_port,
                 topic=cfg.mqtt_topic,
-                loop=asyncio.get_running_loop(),
+                qos=cfg.mqtt_qos,
+                queue_size=cfg.mqtt_queue_size,
+                worker_concurrency=cfg.mqtt_worker_concurrency,
                 username=cfg.mqtt_username,
                 password=cfg.mqtt_password,
                 tls_enabled=cfg.mqtt_tls_enabled,
                 ca_cert_path=cfg.mqtt_ca_cert_path,
                 tls_insecure=cfg.mqtt_tls_insecure,
             )
-            mqtt_consumer.start()
+            await mqtt_consumer.start()
 
         scheduler = create_site_scheduler(
             cfg=cfg,
@@ -124,7 +125,7 @@ def create_app(app_settings: SiteSettings | None = None) -> FastAPI:
             fastapi_app.state.shutting_down = True
             await scheduler.shutdown(wait=False)
             if mqtt_consumer is not None:
-                mqtt_consumer.stop()
+                await mqtt_consumer.stop()
             if forwarder is not None:
                 await forwarder.stop()
             await user_store.close()

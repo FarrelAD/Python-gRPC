@@ -23,6 +23,9 @@ class SiteSettings(BaseSettings):
     mqtt_broker_host: str | None = None
     mqtt_broker_port: int = Field(default=1883, ge=1, le=65535)
     mqtt_topic: str = "devices/+/telemetry"
+    mqtt_qos: int = Field(default=1, ge=0, le=2)
+    mqtt_queue_size: int = Field(default=1000, ge=1, le=100_000)
+    mqtt_worker_concurrency: int = Field(default=4, ge=1, le=64)
     mqtt_username: str | None = None
     mqtt_password: str | None = None
     mqtt_tls_enabled: bool = False

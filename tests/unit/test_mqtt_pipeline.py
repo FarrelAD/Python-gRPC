@@ -1,18 +1,13 @@
-"""Integration test for Embedded MQTT Ingestion in Collector & gRPC Streaming.
-
-Tests the simulated ESP32 MQTT Sensor Node publishing over MQTT,
-the Telemetry Collector ingesting readings via its embedded MQTT consumer,
-and a gRPC client (such as the REST Gateway or monitoring station)
-receiving live telemetry streamed via gRPC Subscribe().
-"""
+"""Unit & pipeline tests for AsyncMQTTConsumer + gRPC streaming."""
 
 from __future__ import annotations
 
 import asyncio
-from collections.abc import AsyncGenerator, Callable
+from collections.abc import AsyncGenerator, AsyncIterator, Callable
 from typing import Any
 from unittest.mock import patch
 
+import aiomqtt
 import grpc
 import paho.mqtt.client as mqtt
 import pytest
@@ -47,30 +42,45 @@ async def test_embedded_mqtt_collector_to_grpc_streaming(
         DeviceTelemetryServicer, pzem_004t_pb2_grpc.DeviceTelemetryStub, str
     ],
 ) -> None:
-    """Verifies that MQTT messages are ingested directly into the Collector and streamed out via gRPC Subscribe."""
-    servicer, stub, _target = collector_with_mqtt
+    """Verifies MQTT messages are ingested by AsyncMQTTConsumer and streamed via gRPC."""
+    servicer, _stub, _target = collector_with_mqtt
 
-    subscribers: list[tuple[str, Any]] = []
+    active_async_queues: list[asyncio.Queue[aiomqtt.Message]] = []
+    loop = asyncio.get_running_loop()
 
-    class MockPahoClient:
-        on_connect: Callable[..., None] | None
-        on_message: Callable[..., None] | None
+    class MockAiomqttClient:
+        def __init__(self, **kwargs: Any) -> None:
+            self._queue: asyncio.Queue[aiomqtt.Message] = asyncio.Queue()
+
+        async def __aenter__(self) -> MockAiomqttClient:
+            return self
+
+        async def __aexit__(self, exc_type: Any, exc: Any, tb: Any) -> None:
+            if self._queue in active_async_queues:
+                active_async_queues.remove(self._queue)
+
+        async def subscribe(self, topic: str, qos: int = 0) -> None:
+            active_async_queues.append(self._queue)
+
+        @property
+        def messages(self) -> AsyncIterator[aiomqtt.Message]:
+            async def _gen() -> AsyncIterator[aiomqtt.Message]:
+                while True:
+                    yield await self._queue.get()
+
+            return _gen()
+
+    class MockPahoPublisher:
+        on_connect: Callable[..., None] | None = None
+        on_message: Callable[..., None] | None = None
 
         def __init__(self, callback_api_version: mqtt.CallbackAPIVersion) -> None:
             self.callback_api_version = callback_api_version
-            self.on_connect = None
-            self.on_message = None
-            self._is_connected = False
 
         def reconnect_delay_set(self, min_delay: int = 1, max_delay: int = 120) -> None:
             return None
 
         def connect(self, host: str, port: int, keepalive: int = 60) -> int:
-            self._is_connected = True
-            if self.on_connect:
-                flags = mqtt.ConnectFlags(session_present=False)
-                rc = mqtt.ReasonCode(mqtt.PacketTypes.CONNACK, "Success")
-                self.on_connect(self, None, flags, rc, None)
             return 0
 
         def loop_start(self) -> int:
@@ -80,39 +90,39 @@ async def test_embedded_mqtt_collector_to_grpc_streaming(
             return 0
 
         def disconnect(self) -> int:
-            self._is_connected = False
             return 0
-
-        def subscribe(self, topic: str) -> tuple[int, int]:
-            subscribers.append((topic, self))
-            return 0, 1
 
         def publish(
             self, topic: str, payload: str, qos: int = 1
         ) -> mqtt.MQTTMessageInfo:
-            msg = mqtt.MQTTMessage(topic=topic.encode("utf-8"))
-            msg.payload = payload.encode("utf-8")
-            msg.qos = qos
-            for _sub_topic, client in subscribers:
-                if client.on_message:
-                    client.on_message(client, None, msg)
+            msg = aiomqtt.Message(
+                topic=topic,
+                payload=payload.encode("utf-8"),
+                qos=qos,
+                retain=False,
+                mid=1,
+                properties=None,
+            )
+            for q in active_async_queues:
+                loop.call_soon_threadsafe(q.put_nowait, msg)
             return mqtt.MQTTMessageInfo(0)
 
-    with patch("paho.mqtt.client.Client", side_effect=MockPahoClient):
-        # 1. Start embedded MQTT consumer in the collector
+    with (
+        patch("aiomqtt.Client", side_effect=MockAiomqttClient),
+        patch("paho.mqtt.client.Client", side_effect=MockPahoPublisher),
+    ):
         mqtt_consumer = AsyncMQTTConsumer(
             on_reading=servicer.ingest_reading_async,
             broker_host="mock-broker",
             broker_port=1883,
         )
-        mqtt_consumer.start()
+        await mqtt_consumer.start()
         for _ in range(50):
             if mqtt_consumer.is_connected:
                 break
             await asyncio.sleep(0.01)
         assert mqtt_consumer.is_connected is True
 
-        # 2. Open servicer live subscriber stream (simulating SSE / dashboard)
         received_over_pubsub: list[pzem_004t_pb2.ReadingReport] = []
 
         async def _pubsub_subscriber() -> None:
@@ -124,8 +134,6 @@ async def test_embedded_mqtt_collector_to_grpc_streaming(
         subscriber_task = asyncio.create_task(_pubsub_subscriber())
         await asyncio.sleep(0.05)
 
-        # 3. Run simulated ESP32 sensor node publishing over MQTT
-        loop = asyncio.get_running_loop()
         sensor_task = loop.run_in_executor(
             None,
             run_sensor_node,
@@ -138,13 +146,11 @@ async def test_embedded_mqtt_collector_to_grpc_streaming(
         )
 
         await asyncio.gather(subscriber_task, sensor_task)
-        mqtt_consumer.stop()
+        await mqtt_consumer.stop()
+        assert mqtt_consumer.is_connected is False
 
-    # 4. Assert both readings were ingested by the servicer
     assert len(servicer.readings) == 2
     assert servicer.readings[0].device_id == "ESP32-EMBEDDED-01"
-
-    # 5. Assert readings were streamed in real time to the subscriber
     assert len(received_over_pubsub) == 2
     assert received_over_pubsub[0].device_id == "ESP32-EMBEDDED-01"
     assert received_over_pubsub[0].voltage > 0.0
@@ -152,86 +158,116 @@ async def test_embedded_mqtt_collector_to_grpc_streaming(
 
 
 async def test_mqtt_consumer_retries_until_connected() -> None:
-    """Verify CollectorMQTTConsumer retries background connection on transient failure."""
+    """Verify AsyncMQTTConsumer retries with tenacity on transient MqttError."""
     servicer = DeviceTelemetryServicer()
     attempts = 0
 
-    class FlakyMockClient:
-        on_connect: Callable[..., None] | None = None
-        on_disconnect: Callable[..., None] | None = None
-        on_message: Callable[..., None] | None = None
+    class FlakyAiomqttClient:
+        def __init__(self, **kwargs: Any) -> None:
+            self._queue: asyncio.Queue[aiomqtt.Message] = asyncio.Queue()
 
-        def __init__(self, callback_api_version: mqtt.CallbackAPIVersion) -> None:
-            self.callback_api_version = callback_api_version
-
-        def reconnect_delay_set(self, min_delay: int = 1, max_delay: int = 120) -> None:
-            return None
-
-        def connect(self, host: str, port: int, keepalive: int = 60) -> int:
+        async def __aenter__(self) -> FlakyAiomqttClient:
             nonlocal attempts
             attempts += 1
             if attempts == 1:
-                raise ConnectionRefusedError("broker starting")
-            if self.on_connect:
-                flags = mqtt.ConnectFlags(session_present=False)
-                rc = mqtt.ReasonCode(mqtt.PacketTypes.CONNACK, "Success")
-                self.on_connect(self, None, flags, rc, None)
-            return 0
+                raise aiomqtt.MqttError("broker starting")
+            return self
 
-        def loop_start(self) -> int:
-            return 0
+        async def __aexit__(self, exc_type: Any, exc: Any, tb: Any) -> None:
+            return None
 
-        def loop_stop(self) -> int:
-            return 0
+        async def subscribe(self, topic: str, qos: int = 0) -> None:
+            return None
 
-        def disconnect(self) -> int:
-            return 0
+        @property
+        def messages(self) -> AsyncIterator[aiomqtt.Message]:
+            async def _gen() -> AsyncIterator[aiomqtt.Message]:
+                while True:
+                    yield await self._queue.get()
 
-        def subscribe(self, topic: str) -> tuple[int, int]:
-            return 0, 1
+            return _gen()
 
-    with patch("paho.mqtt.client.Client", side_effect=FlakyMockClient):
+    with patch("aiomqtt.Client", side_effect=FlakyAiomqttClient):
         consumer = AsyncMQTTConsumer(
             on_reading=servicer.ingest_reading_async,
             broker_host="flaky-broker",
-            retry_interval_s=0.05,
+            retry_base_s=0.02,
+            retry_max_s=0.05,
         )
-        consumer.start()
+        await consumer.start()
         for _ in range(50):
             if consumer.is_connected:
                 break
             await asyncio.sleep(0.02)
         assert attempts >= 2
         assert consumer.is_connected is True
-        consumer.stop()
+        await consumer.stop()
+        assert consumer.is_connected is False
 
 
-def test_mqtt_consumer_rejects_invalid_payload() -> None:
+async def test_mqtt_consumer_rejects_invalid_payload() -> None:
     """Verify malformed JSON and out-of-range Pydantic payloads are rejected safely."""
     servicer = DeviceTelemetryServicer()
     consumer = AsyncMQTTConsumer(
-        on_reading=servicer.ingest_reading_async, broker_host="localhost"
+        on_reading=servicer.ingest_reading_async,
+        broker_host="localhost",
     )
-    client = consumer._create_client()
-    assert client.on_message is not None
 
-    bad_json = mqtt.MQTTMessage(topic=b"devices/d1/telemetry")
-    bad_json.payload = b"{not-json"
-    client.on_message(client, None, bad_json)
+    assert consumer._parse_payload(b"{not-json") is None
+    assert consumer._parse_payload(b'{"device_id": "d1", "voltage": 9999.0}') is None
+    assert consumer._parse_payload(b'{"device_id": "   ", "voltage": 230.0}') is None
 
-    out_of_range = mqtt.MQTTMessage(topic=b"devices/d1/telemetry")
-    out_of_range.payload = b'{"device_id": "d1", "voltage": 9999.0}'
-    client.on_message(client, None, out_of_range)
+    parsed = consumer._parse_payload(
+        b'{"device_id": "  PZEM-TRIM  ", "voltage": 230.0}'
+    )
+    assert parsed is not None
+    assert parsed.device_id == "PZEM-TRIM"
 
-    blank_device_id = mqtt.MQTTMessage(topic=b"devices/d1/telemetry")
-    blank_device_id.payload = b'{"device_id": "   ", "voltage": 230.0}'
-    client.on_message(client, None, blank_device_id)
 
-    assert len(servicer.readings) == 0
+def test_mqtt_consumer_drops_oldest_when_queue_full() -> None:
+    """Verify bounded queue drops the oldest reading when full."""
+    servicer = DeviceTelemetryServicer()
+    consumer = AsyncMQTTConsumer(
+        on_reading=servicer.ingest_reading_async,
+        broker_host="localhost",
+        queue_size=2,
+    )
 
-    padded_device_id = mqtt.MQTTMessage(topic=b"devices/d1/telemetry")
-    padded_device_id.payload = b'{"device_id": "  PZEM-TRIM  ", "voltage": 230.0}'
-    client.on_message(client, None, padded_device_id)
+    consumer._enqueue_reading(pzem_004t_pb2.ReadingReport(device_id="D1"))
+    consumer._enqueue_reading(pzem_004t_pb2.ReadingReport(device_id="D2"))
+    consumer._enqueue_reading(pzem_004t_pb2.ReadingReport(device_id="D3"))
 
-    assert len(servicer.readings) == 1
-    assert servicer.readings[0].device_id == "PZEM-TRIM"
+    remaining = [
+        consumer._queue.get_nowait().device_id,
+        consumer._queue.get_nowait().device_id,
+    ]
+    assert remaining == ["D2", "D3"]
+
+
+async def test_mqtt_consumer_worker_isolates_handler_errors() -> None:
+    """Verify an exception in on_reading does not kill the worker pool."""
+    ingested: list[str] = []
+
+    async def flaky_handler(
+        reading: pzem_004t_pb2.ReadingReport,
+    ) -> pzem_004t_pb2.Ack:
+        if reading.device_id == "BAD":
+            raise RuntimeError("transient db error")
+        ingested.append(reading.device_id)
+        return pzem_004t_pb2.Ack(success=True, message="ok", received_at_unix_ms=0)
+
+    consumer = AsyncMQTTConsumer(
+        on_reading=flaky_handler,
+        broker_host="localhost",
+        worker_concurrency=1,
+    )
+    consumer._enqueue_reading(pzem_004t_pb2.ReadingReport(device_id="BAD"))
+    consumer._enqueue_reading(pzem_004t_pb2.ReadingReport(device_id="GOOD"))
+
+    worker = asyncio.create_task(consumer._worker_loop(0))
+    await asyncio.wait_for(consumer._queue.join(), timeout=2.0)
+    worker.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await worker
+
+    assert ingested == ["GOOD"]
