@@ -224,28 +224,20 @@ async def test_mqtt_consumer_rejects_invalid_payload() -> None:
     assert parsed.device_id == "PZEM-TRIM"
 
 
-def test_mqtt_consumer_drops_oldest_when_queue_full() -> None:
-    """Verify bounded queue drops the oldest reading when full."""
+async def test_mqtt_consumer_configures_bounded_queue() -> None:
+    """Verify AsyncMQTTConsumer configures aiomqtt's built-in bounded queue."""
     servicer = DeviceTelemetryServicer()
     consumer = AsyncMQTTConsumer(
         on_reading=servicer.ingest_reading_async,
         broker_host="localhost",
-        queue_size=2,
+        queue_size=42,
     )
-
-    consumer._enqueue_reading(pzem_004t_pb2.ReadingReport(device_id="D1"))
-    consumer._enqueue_reading(pzem_004t_pb2.ReadingReport(device_id="D2"))
-    consumer._enqueue_reading(pzem_004t_pb2.ReadingReport(device_id="D3"))
-
-    remaining = [
-        consumer._queue.get_nowait().device_id,
-        consumer._queue.get_nowait().device_id,
-    ]
-    assert remaining == ["D2", "D3"]
+    client = consumer._create_client()
+    assert client._queue.maxsize == 42
 
 
 async def test_mqtt_consumer_worker_isolates_handler_errors() -> None:
-    """Verify an exception in on_reading does not kill the worker pool."""
+    """Verify an exception in on_reading is isolated and releases the semaphore."""
     ingested: list[str] = []
 
     async def flaky_handler(
@@ -261,13 +253,21 @@ async def test_mqtt_consumer_worker_isolates_handler_errors() -> None:
         broker_host="localhost",
         worker_concurrency=1,
     )
-    consumer._enqueue_reading(pzem_004t_pb2.ReadingReport(device_id="BAD"))
-    consumer._enqueue_reading(pzem_004t_pb2.ReadingReport(device_id="GOOD"))
+    sem = asyncio.Semaphore(1)
 
-    worker = asyncio.create_task(consumer._worker_loop(0))
-    await asyncio.wait_for(consumer._queue.join(), timeout=2.0)
-    worker.cancel()
-    with pytest.raises(asyncio.CancelledError):
-        await worker
+    for device_id in ("BAD", "GOOD"):
+        await sem.acquire()
+        await consumer._handle_message(
+            aiomqtt.Message(
+                topic=f"devices/{device_id}/telemetry",
+                payload=f'{{"device_id": "{device_id}", "voltage": 230.0}}'.encode(),
+                qos=1,
+                retain=False,
+                mid=1,
+                properties=None,
+            ),
+            sem,
+        )
 
     assert ingested == ["GOOD"]
+    assert not sem.locked()

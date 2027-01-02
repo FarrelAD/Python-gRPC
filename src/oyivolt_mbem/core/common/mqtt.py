@@ -1,4 +1,4 @@
-"""Resilient async MQTT consumer using aiomqtt, tenacity, and a bounded worker pool."""
+"""Resilient async MQTT consumer using aiomqtt, tenacity, and TaskGroup concurrency."""
 
 from __future__ import annotations
 
@@ -29,7 +29,7 @@ SyncReadingHandler = Callable[[pzem_004t_pb2.ReadingReport], pzem_004t_pb2.Ack]
 
 
 class AsyncMQTTConsumer:
-    """Native-asyncio MQTT subscriber with tenacity reconnects and a bounded worker pool."""
+    """Native-asyncio MQTT subscriber with tenacity reconnects and bounded concurrency."""
 
     def __init__(
         self,
@@ -56,6 +56,7 @@ class AsyncMQTTConsumer:
         self.topic = topic
         self.on_status_change = on_status_change
         self.qos = qos
+        self.queue_size = queue_size
         self.worker_concurrency = worker_concurrency
         self.retry_base_s = retry_base_s
         self.retry_max_s = retry_max_s
@@ -66,12 +67,8 @@ class AsyncMQTTConsumer:
         self.tls_insecure = tls_insecure
 
         self.is_connected: bool = False
-        self._queue: asyncio.Queue[pzem_004t_pb2.ReadingReport] = asyncio.Queue(
-            maxsize=queue_size
-        )
         self._stop_event = asyncio.Event()
         self._reader_task: asyncio.Task[None] | None = None
-        self._worker_tasks: list[asyncio.Task[None]] = []
 
     def _set_connected(self, connected: bool) -> None:
         if self.is_connected == connected:
@@ -94,41 +91,24 @@ class AsyncMQTTConsumer:
             username=self.username or None,
             password=self.password or None,
             keepalive=60,
+            max_queued_incoming_messages=self.queue_size,
             tls_params=tls_params,
             tls_insecure=self.tls_insecure if self.tls_enabled else None,
         )
 
     @staticmethod
-    def _parse_payload(
-        payload: object,
-    ) -> pzem_004t_pb2.ReadingReport | None:
-        raw: str | bytes | bytearray
-        if isinstance(payload, (bytes, bytearray, str)):
-            raw = payload
-        else:
+    def _parse_payload(payload: object) -> pzem_004t_pb2.ReadingReport | None:
+        if not isinstance(payload, (bytes, bytearray, str)):
             logger.warning(
                 "Unsupported MQTT payload type %s; skipping.", type(payload).__name__
             )
             return None
 
         try:
-            return MQTTReadingPayload.model_validate_json(raw).to_proto()
+            return MQTTReadingPayload.model_validate_json(payload).to_proto()
         except (ValidationError, ValueError) as err:
             logger.warning("Failed to parse MQTT message payload: %s", err)
             return None
-
-    def _enqueue_reading(self, reading: pzem_004t_pb2.ReadingReport) -> None:
-        """Enqueue a validated reading, dropping the oldest item if full."""
-        if self._queue.full():
-            with contextlib.suppress(asyncio.QueueEmpty):
-                dropped = self._queue.get_nowait()
-                self._queue.task_done()
-                logger.warning(
-                    "MQTT ingestion queue full (maxsize=%d); dropping oldest reading for %s",
-                    self._queue.maxsize,
-                    dropped.device_id,
-                )
-        self._queue.put_nowait(reading)
 
     async def _dispatch_reading(
         self, reading: pzem_004t_pb2.ReadingReport
@@ -138,24 +118,21 @@ class AsyncMQTTConsumer:
             return await result
         return result  # type: ignore[return-value]
 
-    async def _worker_loop(self, worker_id: int) -> None:
-        while True:
-            reading = await self._queue.get()
-            try:
-                ack = await self._dispatch_reading(reading)
-                logger.debug(
-                    "MQTT worker-%d ingested reading: %s", worker_id, ack.message
-                )
-            except asyncio.CancelledError:
-                raise
-            except Exception:
-                logger.exception(
-                    "MQTT worker-%d failed to ingest reading for %s",
-                    worker_id,
-                    reading.device_id,
-                )
-            finally:
-                self._queue.task_done()
+    async def _handle_message(
+        self, message: aiomqtt.Message, sem: asyncio.Semaphore
+    ) -> None:
+        try:
+            reading = self._parse_payload(message.payload)
+            if reading is None:
+                return
+            ack = await self._dispatch_reading(reading)
+            logger.debug("MQTT reading ingested: %s", ack.message)
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            logger.exception("Failed to ingest MQTT message on %s", message.topic)
+        finally:
+            sem.release()
 
     def _on_retry(self, retry_state: RetryCallState) -> None:
         exc = (
@@ -199,12 +176,13 @@ class AsyncMQTTConsumer:
                             )
                             await client.subscribe(self.topic, qos=self.qos)
                             self._set_connected(True)
-                            async for message in client.messages:
-                                if self._stop_event.is_set():
-                                    break
-                                reading = self._parse_payload(message.payload)
-                                if reading is not None:
-                                    self._enqueue_reading(reading)
+                            sem = asyncio.Semaphore(self.worker_concurrency)
+                            async with asyncio.TaskGroup() as tg:
+                                async for message in client.messages:
+                                    if self._stop_event.is_set():
+                                        break
+                                    await sem.acquire()
+                                    tg.create_task(self._handle_message(message, sem))
                     finally:
                         self._set_connected(False)
         except asyncio.CancelledError:
@@ -213,11 +191,11 @@ class AsyncMQTTConsumer:
             self._set_connected(False)
 
     async def start(self) -> None:
-        """Start the async MQTT reader task and bounded ingestion worker pool."""
+        """Start the async MQTT reader task."""
         if self._reader_task is not None and not self._reader_task.done():
             return
         logger.info(
-            "Starting async MQTT consumer: %s:%d (topic=%r, qos=%d, workers=%d)",
+            "Starting async MQTT consumer: %s:%d (topic=%r, qos=%d, concurrency=%d)",
             self.broker_host,
             self.broker_port,
             self.topic,
@@ -225,32 +203,18 @@ class AsyncMQTTConsumer:
             self.worker_concurrency,
         )
         self._stop_event.clear()
-        self._worker_tasks = [
-            asyncio.create_task(self._worker_loop(idx), name=f"mqtt-worker-{idx}")
-            for idx in range(self.worker_concurrency)
-        ]
         self._reader_task = asyncio.create_task(
             self._consume_loop(), name="mqtt-reader"
         )
 
     async def stop(self) -> None:
-        """Stop the MQTT reader, drain queued readings, and shut down workers."""
+        """Stop the MQTT reader and wait for in-flight message tasks to finish."""
         logger.info("Stopping async MQTT consumer...")
         self._stop_event.set()
-
         if self._reader_task is not None:
             self._reader_task.cancel()
             with contextlib.suppress(asyncio.CancelledError):
                 await self._reader_task
             self._reader_task = None
-
-        if self._worker_tasks:
-            with contextlib.suppress(TimeoutError):
-                await asyncio.wait_for(self._queue.join(), timeout=2.0)
-            for task in self._worker_tasks:
-                task.cancel()
-            await asyncio.gather(*self._worker_tasks, return_exceptions=True)
-            self._worker_tasks.clear()
-
         self._set_connected(False)
         logger.info("Async MQTT consumer stopped.")
