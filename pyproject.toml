@@ -112,6 +112,7 @@ dev = [
 target-version = "py314"
 line-length = 88
 extend-exclude = [
+    ".agents",
     "src/oyivolt_mbem/proto/*_pb2*.py",
     "src/oyivolt_mbem/proto/*_pb2*.pyi",
 ]

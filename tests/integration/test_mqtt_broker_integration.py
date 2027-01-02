@@ -78,6 +78,6 @@ async def test_real_mosquitto_broker_to_grpc_streaming() -> None:
             assert all(r.device_id == "TC-PZEM-01" for r in received)
         finally:
             await mqtt_consumer.stop()
-            assert mqtt_consumer.is_connected is False
+            assert not mqtt_consumer.is_connected
             await channel.close()
             await server.stop(grace=0)

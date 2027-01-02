@@ -147,7 +147,7 @@ async def test_embedded_mqtt_collector_to_grpc_streaming(
 
         await asyncio.gather(subscriber_task, sensor_task)
         await mqtt_consumer.stop()
-        assert mqtt_consumer.is_connected is False
+        assert not mqtt_consumer.is_connected
 
     assert len(servicer.readings) == 2
     assert servicer.readings[0].device_id == "ESP32-EMBEDDED-01"
@@ -200,9 +200,9 @@ async def test_mqtt_consumer_retries_until_connected() -> None:
                 break
             await asyncio.sleep(0.02)
         assert attempts >= 2
-        assert consumer.is_connected is True
+        assert consumer.is_connected
         await consumer.stop()
-        assert consumer.is_connected is False
+        assert not consumer.is_connected
 
 
 async def test_mqtt_consumer_rejects_invalid_payload() -> None:

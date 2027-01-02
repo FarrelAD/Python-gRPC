@@ -68,6 +68,7 @@ bool reconnectMqtt() {
   Serial.printf("[MQTT] Connecting to %s:%d as %s...\n", MQTT_BROKER_HOST, MQTT_BROKER_PORT,
                 DEVICE_ID);
 
+  // cppcheck-suppress knownConditionTrueFalse
   const bool connected = hasAuth ? mqttClient.connect(DEVICE_ID, MQTT_USERNAME, MQTT_PASSWORD)
                                  : mqttClient.connect(DEVICE_ID);
 

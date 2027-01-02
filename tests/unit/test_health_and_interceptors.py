@@ -120,11 +120,11 @@ def test_mqtt_consumer_status_tracking() -> None:
         broker_host="localhost",
         on_status_change=transitions.append,
     )
-    assert consumer.is_connected is False
+    assert not consumer.is_connected
     consumer._set_connected(True)
-    assert consumer.is_connected is True
+    assert consumer.is_connected
     consumer._set_connected(False)
-    assert consumer.is_connected is False
+    assert not consumer.is_connected
     assert transitions == [True, False]
 
 
